@@ -64,6 +64,13 @@ class AsrsClient:
         self.delay = delay
         self.retries = retries
         self._local = threading.local()
+        self.ca_bundle = None
+        try:
+            requests.get(BASE + "/", headers={"User-Agent": UA}, timeout=60)
+        except requests.exceptions.SSLError:
+            # server omits its intermediate CA: complete the chain from the AIA address, still fully verified
+            from scrape_members import verified_ca_bundle
+            self.ca_bundle = verified_ca_bundle(BASE)
         self.jwt_secret = self._load_jwt_secret()
 
     @property
@@ -72,6 +79,8 @@ class AsrsClient:
         if s is None:
             s = requests.Session()
             s.headers["User-Agent"] = UA
+            if getattr(self, "ca_bundle", None):
+                s.verify = self.ca_bundle
             self._local.session = s
         return s
 
