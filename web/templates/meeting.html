@@ -90,6 +90,34 @@
   <div><dt>จำนวนครั้งที่พูด</dt><dd>{{ m.speeches|num }}</dd><dd class="sub">ไม่รวมประธานในที่ประชุม</dd></div>
 </dl>
 
+<div class="seg-row list-tabs">
+  <div class="seg" role="group" id="list-tabs" aria-label="มุมมองรายการ">
+    <button type="button" data-tab="speeches" aria-pressed="true" class="on">คำอภิปราย</button>
+    <button type="button" data-tab="speakers" aria-pressed="false">ผู้อภิปราย</button>
+  </div>
+</div>
+
+<section class="speakers-section" id="speakers" hidden>
+  <p class="muted small">เรียงตามจำนวนคำที่พูดในวันนี้ (ไม่รวมประธานในที่ประชุม) · คำเด่น = คำที่คนนี้พูดมากในวันนี้แต่การประชุมวันอื่นไม่ค่อยพูด</p>
+  <ol class="speaker-list">
+  {% for sp in speakers %}
+    <li class="speaker-row">
+      <span class="rank muted">{{ loop.index }}</span>
+      <div class="speaker-main">
+        <a class="speaker-name" href="{{ url_for('mp', pid=sp.id) }}">{{ sp.name }}</a>
+        <span class="speaker-party small muted">{% if sp.color %}<span class="swatch" style="--pc: {{ sp.color }}"></span>{% endif %}{{ sp.party or 'ไม่ระบุพรรค' }}</span>
+        {% if sp.keywords %}<div class="speaker-kw">{% for k in sp.keywords %}<span class="chip">{{ k }}</span>{% endfor %}</div>{% endif %}
+      </div>
+      <span class="speaker-words r">{{ sp.words|num }} <span class="muted small">คำ</span></span>
+      <span class="speaker-actions small">
+        <a href="{{ url_for('mp', pid=sp.id) }}">โปรไฟล์</a>
+        <button type="button" class="link-btn" data-filter="{{ sp.name }}">ดูคำอภิปราย</button>
+      </span>
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+
 <section class="speeches-section" id="speeches">
   <div class="list-head">
   <div class="list-title" aria-hidden="true">การประชุม {{ m.label }}</div>
@@ -120,13 +148,28 @@
                                  {{ url_for('meeting_speeches', date=m.date)|tojson }},
                                  { speakerUrl: pid => {{ url_for('mp', pid=12345678)|tojson }}.replace('12345678', pid),
                                    parties: {{ party_icons()|tojson }} });
+  const speechesEl = document.getElementById('speeches'), speakersEl = document.getElementById('speakers');
+  const listTabs = [...document.querySelectorAll('#list-tabs [data-tab]')];
+  function showTab(tab) {
+    listTabs.forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    speechesEl.hidden = tab !== 'speeches';
+    speakersEl.hidden = tab !== 'speakers';
+  }
+  listTabs.forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  speakersEl.addEventListener('click', e => {
+    const b = e.target.closest('[data-filter]');
+    if (!b) return;
+    showTab('speeches');
+    speeches.search(b.dataset.filter);
+  });
   // clicking a speaker's bubble lists their speeches that day (search matches speaker names) instead of opening their page
   document.getElementById('bubbles').addEventListener('bubble-click', e => {
     e.preventDefault();
+    showTab('speeches');
     speeches.search(e.detail.label);
   });
   const cloud = setupCloud(document.getElementById('cloud'), {{ url_for('meeting_cloud', date=m.date, mode='MODE')|tojson }},
-                           { onClick: word => speeches.search(word) });
+                           { onClick: word => { showTab('speeches'); speeches.search(word); } });
   (() => {  // one switch for every view: two word-cloud modes, the party donut and the speaker bubbles
     const buttons = [...document.querySelectorAll('#viz-tabs [data-view]')];
     const panels = { cloud: document.getElementById('panel-cloud'), parties: document.getElementById('panel-parties'),

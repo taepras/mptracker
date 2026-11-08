@@ -361,8 +361,25 @@ def meeting(date: str):
                       group_color=r["color"] if text_on(r["color"]) else None,
                       group_url=url_for("party", party_id=r["party_id"]) if r["party_id"] else None)
                for r in rows]
+    # per-speaker key words that day: same term filters and TF-IDF (over meetings) as the meeting cloud
+    ws = app.config["WORD_STATS"]
+    terms: dict[int, list] = {}
+    for r in db().execute(
+            """SELECT s.person_id, t.id AS tid, t.term, SUM(st.count) AS n
+               FROM speeches s JOIN speech_terms st ON st.speech_id = s.id JOIN terms t ON t.id = st.term_id
+               WHERE s.meeting_id = ? AND t.is_stopword = 0 GROUP BY s.person_id, t.id""", (days[date]["id"],)):
+        if r["n"] < 2 or r["term"] in ws["party_skip"] or not CLOUD_TERM_RE.match(r["term"]):
+            continue
+        w = r["n"] * math.log(ws["n_meetings"] / ws["meeting_df"].get(r["tid"], 1))
+        if w > 0:
+            terms.setdefault(r["person_id"], []).append((w, r["term"]))
+    speakers = []
+    for r in rows:
+        top = sorted(terms.get(r["id"], []), reverse=True)[:5]
+        speakers.append({"id": r["id"], "name": display_name(r["name"]), "party": r["party"], "party_id": r["party_id"],
+                         "color": r["color"], "words": r["words"], "keywords": [t for _, t in top]})
     return render_template("meeting.html", m=days[date], other_color=OTHER_COLOR, min_share=RING_MIN_SHARE,
-                           bubbles=bubbles,
+                           bubbles=bubbles, speakers=speakers,
                            prev=days[dates[i - 1]] if i > 0 else None,
                            next=days[dates[i + 1]] if i + 1 < len(dates) else None)
 

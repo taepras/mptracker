@@ -399,3 +399,19 @@ svg.defs { position: absolute; width: 0; height: 0; }
   .meeting-list thead th { display: block; padding: 0; border: 0; white-space: nowrap; }
   .meeting-list thead th.bar-head { flex-basis: 100%; }
 }
+
+/* meeting page: speakers tab */
+.list-tabs { margin: 12px 0; }
+.speaker-list { list-style: none; margin: 0; padding: 0; }
+.speaker-row { display: grid; grid-template-columns: 2em 1fr auto auto; gap: 4px 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.speaker-row .rank { text-align: right; font-variant-numeric: tabular-nums; }
+.speaker-name { font-weight: 600; }
+.speaker-party { margin-left: 8px; display: inline-flex; align-items: center; gap: 6px; }
+.speaker-party .swatch { width: 10px; height: 10px; border-radius: 3px; }
+.speaker-kw { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.speaker-words { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.speaker-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+.link-btn { font: inherit; background: none; border: 0; padding: 0; color: var(--link, var(--accent)); cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+@media (max-width: 600px) { .speaker-row { grid-template-columns: 2em 1fr auto; } .speaker-actions { grid-column: 2 / -1; flex-direction: row; gap: 12px; } }
+.speaker-kw .chip { background: transparent; color: var(--muted); border: 1px solid var(--line); font-size: 0.78rem; padding: 0 10px; }
