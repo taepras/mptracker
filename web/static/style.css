@@ -311,6 +311,8 @@ a.avatar:hover { text-decoration: none; filter: brightness(1.1); }
 }
 .person-head { margin-top: 12px; }
 .person-head h1 { margin: 0; line-height: 1.25; }
+.search-link { display: inline-flex; vertical-align: middle; margin-left: -8px; padding: 4px; border-radius: 50%; color: var(--muted); }
+.search-link:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .person-head .person-sub { font-size: 0.95rem; }
 .profile-meta { margin-top: 12px; }
 

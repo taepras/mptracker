@@ -10,7 +10,9 @@
   <div class="person person-head">
     {% if parties %}{{ party_icon(parties[0].name, parties[0].color, parties[0].id, 'lg') }}{% else %}<span class="avatar lg"></span>{% endif %}
     <div>
-      <h1>{{ person.name|dname }}</h1>
+      <h1>{{ person.name|dname }}
+        <a class="search-link" href="https://www.google.com/search?q={{ (person.name|dname)|urlencode }}" target="_blank" rel="noopener"
+           title="ค้นหาใน Google" aria-label="ค้นหา {{ person.name|dname }} ใน Google"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></a></h1>
       <div class="person-sub muted">
         {%- if not parties and not province %}ไม่ทราบสังกัด
         {%- else %}สส.{% if province %} {{ 'บัญชีรายชื่อ' if province == 'แบบบัญชีรายชื่อ' else province }}{% endif %}
