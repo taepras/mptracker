@@ -3,6 +3,9 @@
 
 PRAGMA foreign_keys = ON;
 
+-- Key/value facts about the database itself, e.g. data_updated_at (UTC ISO time build_db last imported new data).
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
 -- ───────────── Core structure: meeting → clip → segment (as published by the site) ─────────────
 CREATE TABLE IF NOT EXISTS meetings (
   id              INTEGER PRIMARY KEY,
