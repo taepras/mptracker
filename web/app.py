@@ -578,7 +578,7 @@ def party(party_id: int):
     bubbles = [bubble(m["name"], m["words"], p["color"], url_for("mp", pid=m["id"]), sub=f"{m['words']:,} คำ")
                for m in members]
     return render_template("party.html", party=p, stats=stats, house=house, ranks=party_ranks(conn, party_id),
-                           members=members, bubbles=bubbles)
+                           members=members, bubbles=bubbles, top_words=app.config["WORD_STATS"]["top_words"])
 
 
 # ───────────────────────────────────────────────────────────── word-cloud APIs

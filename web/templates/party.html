@@ -90,7 +90,7 @@
   </div>
   <div id="panel-members">
   <div class="table-wrap">
-  <table class="people sortable" id="members">
+  <table class="people people-grid with-share sortable" id="members">
     <thead>
       <tr>
         <th class="r num">#</th>
@@ -127,6 +127,10 @@
           <span class="bar" style="--w: {{ (m.words / top * 100)|round(2) }}%; {{ chip_style(party.color) }}"></span>
           <span class="small">{{ (m.words / stats.words)|pct }}</span>
         </td>
+        {%- set tw = top_words.get(m.id) %}
+        {%- if tw %}
+        <td class="chips-cell"><div class="word-chips">{% for w in tw %}<a class="word-chip" href="{{ url_for('mp', pid=m.id) }}?q={{ w|urlencode }}#speeches">{{ w }}</a>{% endfor %}</div></td>
+        {%- endif %}
       </tr>
     {% endfor %}
     </tbody>
