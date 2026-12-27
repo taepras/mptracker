@@ -294,10 +294,8 @@ a.avatar:hover { text-decoration: none; filter: brightness(1.1); }
 .people-grid th { align-self: stretch; display: flex; align-items: center; }
 .people-grid th.r { justify-content: flex-end; }
 .people-grid .num { width: auto; padding-right: 10px; }
-/* row numbers right-aligned against the logo: the column is as wide as the longest number (1,107 rows),
-   so left-aligned short numbers left a gap before the logo */
-.people-grid td.num { text-align: right; }
-.people-grid th.num { justify-content: flex-end; }
+.people-grid td.num { text-align: left; }
+.people-grid th.num { justify-content: flex-start; }
 .people-grid td.name, .people-grid th.multi-head { padding-left: 0; }
 .people-grid td.chips-cell { padding-left: 46px; }
 .people-grid td.name { min-width: 0; }
