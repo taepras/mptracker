@@ -21,7 +21,7 @@
       <div class="nav-note">
         <p>ข้อมูลจาก <a href="https://asrs.parliament.go.th" target="_blank" rel="noopener">asrs.parliament.go.th</a> ซึ่งถอดความด้วย AI อาจมีข้อผิดพลาด</p>
         {% set updated = data_updated_at() %}
-        {% if updated %}<p class="nav-updated">อัปเดตข้อมูลล่าสุด {{ updated }}</p>{% endif %}
+        <p class="nav-updated">อัปเดตข้อมูลทุกสัปดาห์{% if updated %} · ล่าสุด {{ updated }}{% endif %}</p>
       </div>
     </div>
   </header>
