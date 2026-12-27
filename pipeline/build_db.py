@@ -596,6 +596,11 @@ def main() -> None:
         if filled:
             print(f"Party filled in from self-introductions for {filled} more people.")
         refresh_aggregates(db)
+        # shown on the site as "data last updated": only bumped when meetings were (re)imported, so a weekly
+        # run that finds nothing new keeps the old time; set once on databases that predate this
+        if done or not db.execute("SELECT 1 FROM meta WHERE key = 'data_updated_at'").fetchone():
+            db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('data_updated_at', ?)",
+                       (dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),))
     db.execute("PRAGMA optimize")
     db.close()
     tokenizer.close()

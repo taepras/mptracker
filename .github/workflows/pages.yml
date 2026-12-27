@@ -39,6 +39,9 @@ jobs:
         run: |
           gh release download data --repo "$GITHUB_REPOSITORY" --pattern mptracker.db.gz
           gunzip mptracker.db.gz
+          # upload time of the DB, shown as "data last updated" if the DB itself doesn't record it (older builds)
+          echo "DATA_UPDATED_AT=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/data" \
+            --jq '.assets[] | select(.name == "mptracker.db.gz") | .updated_at')" >> "$GITHUB_ENV"
 
       - name: Export static site
         # Project sites are served from https://<user>.github.io/<repo>/

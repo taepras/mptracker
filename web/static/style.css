@@ -34,23 +34,27 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .nav a[aria-current=page] { color: var(--text); font-weight: 600; }
 .brand { font-weight: 700; font-size: 1.1rem; color: var(--text); }
 .brand span { font-weight: 400; color: var(--muted); margin-left: 10px; font-size: 0.9rem; }
-/* source + accuracy disclaimer at the right end of the top bar (truncated if the bar gets tight) */
-.nav-note { margin: 0 0 0 auto; min-width: 0; font-size: 0.75rem; color: var(--muted);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* source + accuracy disclaimer, with the data's last-update time below it, at the right end of the top bar
+   (each line truncated if the bar gets tight) */
+.nav-note { margin: 0 0 0 auto; min-width: 0; font-size: 0.75rem; line-height: 1.5; color: var(--muted); text-align: right; }
+.nav-note p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-updated { font-size: 0.65rem; opacity: 0.85; }  /* "data last updated" line under the disclaimer */
 .nav-note a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; }
-/* Phones: logo + menu on the first row, the disclaimer as its own small line below. The disclaimer is ~320px wide
+/* Phones: logo + menu on the first row, the disclaimer and last-update lines below. The disclaimer is ~320px wide
    at this size, so it fits one line from 360px-wide screens up and wraps to two below that. --nav-h is the bar's
    height everywhere (sticky list headers sit right under it), so it grows with the bar. */
 @media (max-width: 720px) {
   html { --nav-h: 68px; }
+  html:has(.nav-updated) { --nav-h: 84px; }  /* one more line when the last-update time is shown */
   .topbar-inner { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; gap: 0 16px; }  /* no row gap: the bar's height is fixed */
   .nav { justify-self: end; gap: 20px; }
   .nav a { padding-block: 8px; }  /* comfortable tap targets that still fit the 44px first row */
-  .nav-note { grid-column: 1 / -1; margin: 0; padding-bottom: 8px; font-size: 0.675rem; line-height: 1.5; }
+  .nav-note { grid-column: 1 / -1; margin: 0; padding-bottom: 8px; font-size: 0.675rem; text-align: left; }
 }
 @media (max-width: 359px) {
   html { --nav-h: 84px; }
-  .nav-note { white-space: normal; }
+  html:has(.nav-updated) { --nav-h: 100px; }
+  .nav-note p { white-space: normal; }
 }
 
 .hero h1, .profile h1 { margin: 36px 0 6px; font-size: 1.8rem; line-height: 1.3; }

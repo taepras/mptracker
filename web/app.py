@@ -172,7 +172,24 @@ def party_icons() -> dict[int, dict]:
             for r in db().execute("SELECT id, name, color FROM parties")}
 
 
-app.jinja_env.globals.update(chip_style=chip_style, highlight=highlight, TITLES=TITLES, party_logo=party_logo,
+BANGKOK = datetime.timezone(datetime.timedelta(hours=7))  # Thailand has no daylight saving
+
+
+def data_updated_at() -> str | None:
+    """When build_db last imported new data, in Bangkok time ("27 ธ.ค. 2569 23:34 น."). Databases that predate the
+    meta table fall back to $DATA_UPDATED_AT (the Pages workflow sets it to the DB release asset's upload time)."""
+    try:
+        row = db().execute("SELECT value FROM meta WHERE key = 'data_updated_at'").fetchone()
+    except sqlite3.OperationalError:  # no meta table yet
+        row = None
+    value = row[0] if row else os.environ.get("DATA_UPDATED_AT")
+    if not value:
+        return None
+    t = datetime.datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(BANGKOK)
+    return f"{fmt_thaidate(t.date().isoformat())} {t:%H:%M} น."
+
+
+app.jinja_env.globals.update(data_updated_at=data_updated_at, chip_style=chip_style, highlight=highlight, TITLES=TITLES, party_logo=party_logo,
                              party_icons=party_icons)
 app.add_template_filter(display_name, "dname")
 
