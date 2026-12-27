@@ -30,7 +30,7 @@
 </div>
 
 <div class="table-wrap">
-<table class="people sortable" id="people">
+<table class="people people-grid sortable" id="people">
   <thead>
     <tr>
       <th class="r num">#</th>
@@ -59,16 +59,16 @@
               {%- if not p.party and not p.province %}ไม่ทราบสังกัด
               {%- else %}สส.{% if p.province %} {{ 'บัญชีรายชื่อ' if p.province == 'แบบบัญชีรายชื่อ' else p.province }}{% endif %}
               {%- if p.party %} <a class="party-link" href="{{ url_for('party', party_id=p.party_id) }}">พรรค{{ p.party }}</a>{% endif %}{% endif %}</div>
-            {%- set tw = top_words.get(p.id) %}
-            {%- if tw %}
-            <div class="word-chips">{% for w in tw %}<a class="word-chip" href="{{ url_for('mp', pid=p.id) }}?q={{ w|urlencode }}#speeches">{{ w }}</a>{% endfor %}</div>
-            {%- endif %}
           </div>
         </div>
       </td>
       <td class="r">{{ p.speeches|num }}</td>
       <td class="r">{{ p.words|num }}</td>
       <td class="r">{{ p.meetings }}</td>
+      {%- set tw = top_words.get(p.id) %}
+      {%- if tw %}
+      <td class="chips-cell"><div class="word-chips">{% for w in tw %}<a class="word-chip" href="{{ url_for('mp', pid=p.id) }}?q={{ w|urlencode }}#speeches">{{ w }}</a>{% endfor %}</div></td>
+      {%- endif %}
     </tr>
   {% endfor %}
   </tbody>

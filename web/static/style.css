@@ -285,6 +285,23 @@ a.avatar:hover { text-decoration: none; filter: brightness(1.1); }
 .members h2, .speeches-section h2 { margin: 0 0 6px; font-size: 1.15rem; }
 .members h2, .speeches-section h2 { margin-bottom: 0; } /* the sticky .list-head pads the search row below it */
 .people tbody tr:has(a.row-link) { cursor: pointer; }
+/* Speaker list: a grid so each speaker's key-word tags can take a second line under the name that runs on
+   across the number columns. Rows stay <tr>s (display: contents) so table-sort.js can still reorder/hide them. */
+.people-grid { display: grid; grid-template-columns: auto minmax(16em, 1fr) auto auto auto; align-items: baseline; }
+.people-grid thead, .people-grid tbody, .people-grid tr { display: contents; }
+.people-grid tr[hidden] { display: none; }
+.people-grid th { align-self: stretch; display: flex; align-items: center; }
+.people-grid th.r { justify-content: flex-end; }
+.people-grid .num { width: auto; }
+.people-grid td.name { min-width: 0; }
+.people-grid .person { align-items: center; }
+.people-grid .person > div { align-self: baseline; } /* the row's baseline is the name, not the logo */
+.people-grid tr:has(.chips-cell) > td:not(.chips-cell) { border-bottom: 0; padding-bottom: 4px; }
+.people-grid tr:has(.chips-cell) > td.num { grid-row: span 2; align-self: stretch; border-bottom: 1px solid var(--line); }
+.people-grid td.chips-cell { grid-column: 2 / -1; align-self: stretch; padding-top: 0; padding-left: calc(16px + 46px); white-space: normal; }
+.people-grid .word-chips { margin-top: 0; }
+.people-grid tbody tr:hover > td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+@media (max-width: 600px) { .people-grid td.chips-cell { padding-left: calc(12px + 46px); } }
 .person-head { margin-top: 12px; }
 .person-head h1 { margin: 0; line-height: 1.25; }
 .person-head .person-sub { font-size: 0.95rem; }
@@ -417,3 +434,4 @@ svg.defs { position: absolute; width: 0; height: 0; }
 .link-btn:hover { text-decoration: underline; }
 @media (max-width: 600px) { .speaker-row { grid-template-columns: 2em 1fr auto; } .speaker-actions { grid-column: 2 / -1; flex-direction: row; gap: 12px; } }
 .speaker-kw .chip { background: transparent; color: var(--muted); border: 1px solid var(--line); font-size: 0.78rem; padding: 0 10px; }
+.people-grid td:nth-child(5) { padding-right: 0; } /* the last number column (the tags cell comes after it) */
