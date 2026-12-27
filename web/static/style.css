@@ -287,7 +287,7 @@ a.avatar:hover { text-decoration: none; filter: brightness(1.1); }
 .people tbody tr:has(a.row-link) { cursor: pointer; }
 /* Speaker list: a grid so each speaker's key-word tags can take a second line under the name that runs on
    across the number columns. Rows stay <tr>s (display: contents) so table-sort.js can still reorder/hide them. */
-.people-grid { display: grid; grid-template-columns: var(--cols, auto minmax(16em, 1fr) auto auto auto); align-items: baseline; }
+.people-grid { display: grid; grid-template-columns: var(--cols, auto minmax(16em, 1fr) auto auto auto); align-items: stretch; } /* full-height cells, so the hover background has no gaps */
 .people-grid.with-share { --cols: auto minmax(16em, 1fr) auto auto auto auto; } /* party members: + สัดส่วนในพรรค */
 .people-grid thead, .people-grid tbody, .people-grid tr { display: contents; }
 .people-grid tr[hidden] { display: none; }
@@ -300,9 +300,8 @@ a.avatar:hover { text-decoration: none; filter: brightness(1.1); }
 .people-grid td.chips-cell { padding-left: 46px; }
 .people-grid td.name { min-width: 0; }
 .people-grid .person { align-items: center; }
-.people-grid .person > div { align-self: baseline; } /* the row's baseline is the name, not the logo */
 .people-grid tr:has(.chips-cell) > td:not(.chips-cell) { border-bottom: 0; padding-bottom: 4px; }
-.people-grid tr:has(.chips-cell) > td.num { grid-row: span 2; align-self: stretch; border-bottom: 1px solid var(--line); }
+.people-grid tr:has(.chips-cell) > td.num { grid-row: span 2; border-bottom: 1px solid var(--line); }
 .people-grid td.chips-cell { grid-column: 2 / -1; align-self: stretch; padding-top: 0; white-space: normal; }
 .people-grid .word-chips { margin-top: 0; }
 .people-grid tbody tr:hover > td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
