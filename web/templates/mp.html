@@ -15,6 +15,9 @@
         {%- if not parties and not province %}ไม่ทราบสังกัด
         {%- else %}สส.{% if province %} {{ 'บัญชีรายชื่อ' if province == 'แบบบัญชีรายชื่อ' else province }}{% endif %}
         {%- if parties %} <a class="party-link" href="{{ url_for('party', party_id=parties[0].id) }}">พรรค{{ parties[0].name }}</a>{% endif %}{% endif %}</div>
+      {%- if top_words %}
+      <div class="word-chips" title="คำเด่น">{% for w in top_words %}<a class="word-chip" href="?q={{ w|urlencode }}#speeches" data-word="{{ w }}">{{ w }}</a>{% endfor %}</div>
+      {%- endif %}
     </div>
   </div>
   {% if parties|length > 1 %}
@@ -108,5 +111,9 @@
     controls: document.getElementById('cloud-modes'),
     onClick: word => speeches.search(word),
   });
+  document.querySelectorAll('.profile .word-chip').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    speeches.search(a.dataset.word);
+  }));
 </script>
 {% endblock %}

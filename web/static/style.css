@@ -375,6 +375,8 @@ svg.defs { position: absolute; width: 0; height: 0; }
 .meeting-list .words-cell { line-height: 2; white-space: normal; }
 .word-chip { display: inline-block; margin: 0 4px 2px 0; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px;
   font-size: 0.95rem; line-height: 1.7; color: var(--text); white-space: nowrap; }
+.word-chips { margin-top: 4px; line-height: 1.9; }
+.word-chips .word-chip { font-size: 0.8rem; line-height: 1.6; }
 .word-chip:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
 @media (max-width: 720px) {
   /* each meeting becomes a stacked block: date, words, bar */

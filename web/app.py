@@ -31,6 +31,7 @@ app.json.compact = True
 MP_CLOUD_MODES = ("distinctive", "tfidf", "frequent")
 PARTY_CLOUD_MODES = ("distinctive", "distinctive-speech", "frequent")
 MEETING_CLOUD_MODES = ("distinctive", "frequent")
+TOP_WORDS = 5  # key words shown as tags per speaker / meeting
 
 
 def db() -> sqlite3.Connection:
@@ -71,8 +72,18 @@ def load_word_stats() -> dict:
     name_words = {w for (n,) in conn.execute("SELECT name FROM persons") for w in strip_titles(n).split()}
     places = {p for (p,) in conn.execute("SELECT DISTINCT province FROM speeches WHERE province IS NOT NULL")}
     parties = {p for (p,) in conn.execute("SELECT name FROM parties")}
+    # each speaker's top distinctive words (the first words of their default cloud), for the speaker list and profile
+    rows_by_person: dict[int, list] = {}
+    for r in conn.execute(
+            """SELECT mt.person_id, t.id, t.term, SUM(mt.count), SUM(mt.speeches) FROM member_terms mt
+               JOIN terms t ON t.id = mt.term_id WHERE t.is_stopword = 0 GROUP BY mt.person_id, t.id"""):
+        rows_by_person.setdefault(r[0], []).append(r[1:])
+    names = dict(conn.execute("SELECT id, name FROM persons"))
+    stats = {"spread": spread, "n_people": n_people, "speech_df": speech_df, "n_speeches": n_speeches}
+    top_words = {pid: [t for t, _, _ in mp_terms_scored(rows, names.get(pid, ""), "distinctive", stats)[:TOP_WORDS]]
+                 for pid, rows in rows_by_person.items()}
     conn.close()
-    return {"spread": spread, "party_totals": party_totals, "party_grand_total": sum(party_totals.values()),
+    return {"spread": spread, "top_words": top_words, "party_totals": party_totals, "party_grand_total": sum(party_totals.values()),
             "party_speech_totals": party_speech_totals, "party_speech_grand_total": sum(party_speech_totals.values()),
             "n_people": n_people, "speech_df": speech_df, "n_speeches": n_speeches,
             "meeting_df": meeting_df, "n_meetings": n_meetings,
@@ -236,7 +247,7 @@ def index():
     for rs in rest.values():
         words = sum(r["words"] for r in rs)
         bubbles.append(bubble("อื่นๆ", words, None, sub=f"{words:,} คำ", **group(rs[0])))
-    return render_template("index.html", people=rows, parties=parties, meta=meta, bubbles=bubbles,
+    return render_template("index.html", people=rows, top_words=app.config["WORD_STATS"]["top_words"], parties=parties, meta=meta, bubbles=bubbles,
                            bubble_top=min(BUBBLE_TOP, len(rows)))
 
 
@@ -317,7 +328,7 @@ def meetings():
     import calendar
     days = meeting_days(db())
     for d in days.values():  # for the list view: the day's top distinctive words, as on its own page
-        d["top_words"] = [w for w, _, _ in meeting_terms_scored(d["id"], "distinctive")[:5]]
+        d["top_words"] = [w for w, _, _ in meeting_terms_scored(d["id"], "distinctive")[:TOP_WORDS]]
     most = max((d["words"] for d in days.values()), default=0) or 1
     for d in days.values():  # calendar disc size: area in proportion to the day's words
         d["scale"] = max(DISC_MIN_SCALE, DISC_MAX_SCALE * math.sqrt(d["words"] / most))
@@ -375,7 +386,7 @@ def meeting(date: str):
             terms.setdefault(r["person_id"], []).append((w, r["term"]))
     speakers = []
     for r in rows:
-        top = sorted(terms.get(r["id"], []), reverse=True)[:5]
+        top = sorted(terms.get(r["id"], []), reverse=True)[:TOP_WORDS]
         speakers.append({"id": r["id"], "name": display_name(r["name"]), "party": r["party"], "party_id": r["party_id"],
                          "color": r["color"], "words": r["words"], "keywords": [t for _, t in top]})
     return render_template("meeting.html", m=days[date], other_color=OTHER_COLOR, min_share=RING_MIN_SHARE,
@@ -460,6 +471,7 @@ def mp(pid: int):
     return render_template("mp.html", person=person, roles=roles, stats=stats, parties=parties,
                            total_meetings=total_meetings,
                            ranks=person_ranks(conn, pid),
+                           top_words=app.config["WORD_STATS"]["top_words"].get(pid, []),
                            province=province[0] if province else None)
 
 
@@ -588,27 +600,32 @@ def mp_cloud(pid: int, mode: str):
     person = db().execute("SELECT name FROM persons WHERE id=?", (pid,)).fetchone()
     if not person:
         abort(404)
-    own_name = set(strip_titles(person["name"]).split())
-    rows = _cloud_rows("mt.person_id = ?", pid)
-    ws = app.config["WORD_STATS"]
+    rows = [(r["id"], r["term"], r["n"], r["sp"]) for r in _cloud_rows("mt.person_id = ?", pid)]
+    scored = mp_terms_scored(rows, person["name"], mode, app.config["WORD_STATS"])
+    return jsonify([list(x) for x in scored[:120]])
+
+
+def mp_terms_scored(rows: list[tuple], name: str, mode: str, ws: dict) -> list[tuple[str, float, int]]:
+    """(word, weight, count) for one person's cloud, best first (see mp_cloud).
+    rows: (term_id, term, count, speeches) per term, stopwords already left out."""
+    own_name = set(strip_titles(name).split())
     min_count = 2 if len(rows) > 300 else 1
     scored = []
-    for r in rows:
-        term = r["term"]
-        if r["n"] < min_count or term in own_name or not CLOUD_TERM_RE.match(term):
+    for tid, term, n, sp in rows:
+        if n < min_count or term in own_name or not CLOUD_TERM_RE.match(term):
             continue
         if mode == "distinctive":
-            weight = r["n"] * math.log(ws["n_people"] / ws["spread"].get(r["id"], 1))
+            weight = n * math.log(ws["n_people"] / ws["spread"].get(tid, 1))
         elif mode == "tfidf":
-            if r["sp"] < min_count:
+            if sp < min_count:
                 continue
-            weight = r["sp"] * math.log(ws["n_speeches"] / ws["speech_df"].get(r["id"], 1))
+            weight = sp * math.log(ws["n_speeches"] / ws["speech_df"].get(tid, 1))
         else:
-            weight = r["n"]
+            weight = n
         if weight > 0:
-            scored.append((term, round(weight, 2), r["sp"] if mode == "tfidf" else r["n"]))
+            scored.append((term, round(weight, 2), sp if mode == "tfidf" else n))
     scored.sort(key=lambda x: -x[1])
-    return jsonify([list(x) for x in scored[:120]])
+    return scored
 
 
 @app.route("/api/party/<int:party_id>/cloud-<mode>.json")

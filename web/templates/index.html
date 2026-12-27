@@ -59,6 +59,10 @@
               {%- if not p.party and not p.province %}ไม่ทราบสังกัด
               {%- else %}สส.{% if p.province %} {{ 'บัญชีรายชื่อ' if p.province == 'แบบบัญชีรายชื่อ' else p.province }}{% endif %}
               {%- if p.party %} <a class="party-link" href="{{ url_for('party', party_id=p.party_id) }}">พรรค{{ p.party }}</a>{% endif %}{% endif %}</div>
+            {%- set tw = top_words.get(p.id) %}
+            {%- if tw %}
+            <div class="word-chips">{% for w in tw %}<a class="word-chip" href="{{ url_for('mp', pid=p.id) }}?q={{ w|urlencode }}#speeches">{{ w }}</a>{% endfor %}</div>
+            {%- endif %}
           </div>
         </div>
       </td>
