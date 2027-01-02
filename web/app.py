@@ -318,8 +318,10 @@ def short_agenda_title(title: str) -> str:
 def meeting_agendas(conn: sqlite3.Connection, meeting_id: int | None = None) -> dict[int, dict]:
     """meeting id → its official agenda: {url, title, days, main: [items of the main business taken up], items?}.
     With meeting_id, that meeting only, with the whole agenda tree as `items` (each with `children`)."""
-    where, args = ("WHERE a.meeting_id = ?", (meeting_id,)) if meeting_id else ("WHERE a.meeting_id IS NOT NULL", ())
     out: dict[int, dict] = {}
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agendas'").fetchone():
+        return out  # a database built before agendas existed: pages work, just without them
+    where, args = ("WHERE a.meeting_id = ?", (meeting_id,)) if meeting_id else ("WHERE a.meeting_id IS NOT NULL", ())
     for a in conn.execute(f"SELECT * FROM agendas a {where}", args):
         days = (datetime.date.fromisoformat(a["last_date"]) - datetime.date.fromisoformat(a["first_date"])).days + 1
         out[a["meeting_id"]] = {"id": a["id"], "url": a["url"], "title": a["title"], "days": days, "main": [], "_by_id": {}}
