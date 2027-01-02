@@ -59,7 +59,9 @@ and a link check over `dist/`.
 - `web/static/` — `table-sort.js` (multi-key sortable tables), `cloud.js` (wordcloud2.js wrapper; URL template
   with `MODE`), `speeches.js` (client-side search/filter/paging of an MP's, a party's or a meeting's speeches;
   whole-word matching via each speech's `b` boundaries, plus speaker-name matches; party icons from
-  `app.party_icons()`, dates linking to `/meeting/<date>/`), `bubbles.js` (fires a cancelable `bubble-click`).
+  `app.party_icons()`, dates linking to `/meeting/<date>/`), `bubbles.js` (fires a cancelable `bubble-click`). `agenda-list.js` (the "วาระที่อภิปราย" lists: kind filter, and
+  each item expands to its speeches from the same speeches.json, matched on each speech's `a` agenda item ids; the download is
+  shared with speeches.js via `window.Speeches.fetch`).
 - `pipeline/export_site.py` — crawls every URL via Flask's test client into `dist/`; `--base` sets the URL prefix.
 - `.github/workflows/pages.yml` — on push: download `mptracker.db.gz` from release `data`, export, deploy.
 

@@ -344,14 +344,17 @@ def spoken_agenda(conn: sqlite3.Connection, where: str, args: tuple, with_people
                     WHERE {where} GROUP BY sai.agenda_item_id, p.id ORDER BY words DESC""", args):
             people.setdefault(r["iid"], []).append({"id": r["id"], "name": display_name(r["name"]), "words": r["words"]})
     groups = {k: {"key": k, "label": label, "rows": []} for k, label in AGENDA_CATEGORIES}
-    seen = set()
+    seen: dict[tuple, dict] = {}
     for r in rows:
-        # items taken together (several drafts of one bill) share the same speeches: list them once
+        # items taken together (several drafts of one bill) share the same speeches: list them once, keeping every
+        # item id in `ids` so the page can find the speeches given under any of them
         dup = (r["date"], short_agenda_title(r["title"]), r["speeches"], r["words"])
         if dup in seen:
+            seen[dup]["ids"].append(r["id"])
             continue
-        seen.add(dup)
         it = {k: r[k] for k in ("id", "title", "date", "speeches", "words")}
+        it["ids"] = [r["id"]]
+        seen[dup] = it
         it["short"] = short_agenda_title(r["title"])
         if with_people:
             it["people"] = people.get(r["id"], [])
@@ -638,19 +641,39 @@ def mp(pid: int):
                            province=province[0] if province else None)
 
 
+def speech_agenda_join(conn: sqlite3.Connection) -> tuple[str, str]:
+    """(column, join) that add `a`: the agenda item ids a speech was linked to, comma-separated (always NULL on a
+    database built before speech_agenda_items existed)."""
+    if not has_table(conn, "speech_agenda_items"):
+        return "NULL AS a", ""
+    return ("sa.ids AS a", "LEFT JOIN (SELECT speech_id, GROUP_CONCAT(agenda_item_id) AS ids FROM speech_agenda_items"
+                           " GROUP BY speech_id) sa ON sa.speech_id = s.id")
+
+
+def speech_json(r: sqlite3.Row) -> dict:
+    """A speeches.json entry: non-null fields only, with `a` as a list of agenda item ids."""
+    item = {k: r[k] for k in r.keys() if r[k] is not None}
+    if "a" in item:
+        item["a"] = [int(x) for x in item["a"].split(",")]
+    return item
+
+
 @app.route("/api/mp/<int:pid>/speeches.json")
 def mp_speeches(pid: int):
     """All of a person's speeches, newest first — searched and paged in the browser (static/speeches.js).
-    `b` holds the word boundaries of `text`, so the browser's search matches whole words."""
-    rows = db().execute(
-        """SELECT m.meeting_date AS date, m.title, s.start_clock AS clock, s.word_count AS words,
+    `b` holds the word boundaries of `text`, so the browser's search matches whole words; `a` the agenda items the
+    speech was linked to (the "วาระที่อภิปราย" list expands to them, static/agenda-list.js)."""
+    conn = db()
+    col, join = speech_agenda_join(conn)
+    rows = conn.execute(
+        f"""SELECT m.meeting_date AS date, m.title, s.start_clock AS clock, s.word_count AS words,
                   s.first_clip_seq AS clip, s.first_start_sec AS start, m.phase, m.meeting_id AS meeting,
-                  s.speaker_source AS source, s.speaker_label AS label, s.party_id AS pt, s.text, s.breaks AS b
-           FROM speeches s JOIN meetings m ON m.id = s.meeting_id
+                  s.speaker_source AS source, s.speaker_label AS label, s.party_id AS pt, s.text, s.breaks AS b, {col}
+           FROM speeches s JOIN meetings m ON m.id = s.meeting_id {join}
            WHERE s.person_id = ? ORDER BY m.meeting_date DESC, s.ordinal""", (pid,)).fetchall()
-    if not rows and not db().execute("SELECT 1 FROM persons WHERE id=?", (pid,)).fetchone():
+    if not rows and not conn.execute("SELECT 1 FROM persons WHERE id=?", (pid,)).fetchone():
         abort(404)
-    return jsonify([{k: r[k] for k in r.keys() if r[k] is not None} for r in rows])
+    return jsonify([speech_json(r) for r in rows])
 
 
 @app.route("/api/party/<int:party_id>/speeches.json")
@@ -658,18 +681,19 @@ def party_speeches(party_id: int):
     """Every speech made under this party, newest first — all its members together; searched and paged in the browser
     (static/speeches.js). Same fields as an MP's speeches.json plus the speaker: `pid` (person id) and `name`."""
     conn = db()
+    col, join = speech_agenda_join(conn)
     rows = conn.execute(
-        """SELECT m.meeting_date AS date, m.title, s.start_clock AS clock, s.word_count AS words,
+        f"""SELECT m.meeting_date AS date, m.title, s.start_clock AS clock, s.word_count AS words,
                   s.first_clip_seq AS clip, s.first_start_sec AS start, m.phase, m.meeting_id AS meeting,
                   s.speaker_source AS source, s.speaker_label AS label, s.person_id AS pid, p.name AS name, s.party_id AS pt, s.text,
-                  s.breaks AS b
-           FROM speeches s JOIN meetings m ON m.id = s.meeting_id JOIN persons p ON p.id = s.person_id
+                  s.breaks AS b, {col}
+           FROM speeches s JOIN meetings m ON m.id = s.meeting_id JOIN persons p ON p.id = s.person_id {join}
            WHERE s.party_id = ? ORDER BY m.meeting_date DESC, s.ordinal""", (party_id,)).fetchall()
     if not rows and not conn.execute("SELECT 1 FROM parties WHERE id=?", (party_id,)).fetchone():
         abort(404)
     out = []
     for r in rows:
-        item = {k: r[k] for k in r.keys() if r[k] is not None}
+        item = speech_json(r)
         item["name"] = display_name(r["name"])
         out.append(item)
     return jsonify(out)

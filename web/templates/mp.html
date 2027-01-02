@@ -116,10 +116,12 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.2.2/wordcloud2.min.js"></script>
 <script src="{{ url_for('static', filename='cloud.js') }}"></script>
 <script src="{{ url_for('static', filename='speeches.js') }}"></script>
+<script src="{{ url_for('static', filename='agenda-list.js') }}"></script>
 <script>
-  const speeches = setupSpeeches(document.getElementById('speeches'),
-                                 {{ url_for('mp_speeches', pid=person.id)|tojson }},
-                                 { meetingUrl: date => {{ url_for('meeting', date='0000-00-00')|tojson }}.replace('0000-00-00', date) });
+  const speechesUrl = {{ url_for('mp_speeches', pid=person.id)|tojson }};
+  const speechOpts = { meetingUrl: date => {{ url_for('meeting', date='0000-00-00')|tojson }}.replace('0000-00-00', date) };
+  const speeches = setupSpeeches(document.getElementById('speeches'), speechesUrl, speechOpts);
+  setupAgendaSpeeches(speechesUrl, speechOpts);
   setupCloud(document.getElementById('cloud'), {{ url_for('mp_cloud', pid=person.id, mode='MODE')|tojson }}, {
     controls: document.getElementById('cloud-modes'),
     onClick: word => { showTab('speeches'); speeches.search(word); },
@@ -140,5 +142,4 @@
     speeches.search(a.dataset.word);
   }));
 </script>
-<script src="{{ url_for('static', filename='agenda-list.js') }}"></script>
 {% endblock %}

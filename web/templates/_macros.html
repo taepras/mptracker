@@ -32,13 +32,15 @@
           {% if party and it.people %}
           <div class="muted small">{% for p in it.people[:4] %}<a class="plain" href="{{ url_for('mp', pid=p.id) }}">{{ p.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if it.people|length > 4 %} และอีก {{ it.people|length - 4 }} คน{% endif %}</div>
           {% endif %}
+          <button type="button" class="ag-toggle small" data-items="{{ it.ids|join(' ') }}" aria-expanded="false">ดูคำอภิปราย {{ it.speeches|num }} ช่วง</button>
         </div>
         <span class="ag-num small muted">{% if party %}{{ it.people|length }} คน · {% endif %}{{ it.words|num }} คำ</span>
+        <ol class="ag-speeches" hidden></ol>
       </li>
       {% endfor %}
     </ol>
   </section>
   {% endfor %}
-  <p class="muted small">จับคู่คำอภิปรายกับวาระโดยประมาณ จากเวลาในระเบียบวาระของสำนักงานเลขาธิการสภาฯ และชื่อเรื่องที่ผู้อภิปรายกล่าวถึง · คลิกเพื่อดูวาระในการประชุมนั้น</p>
+  <p class="muted small">จับคู่คำอภิปรายกับวาระโดยประมาณ จากเวลาในระเบียบวาระของสำนักงานเลขาธิการสภาฯ และชื่อเรื่องที่ผู้อภิปรายกล่าวถึง · คลิกชื่อวาระเพื่อดูวาระในการประชุมนั้น</p>
 </div>
 {% endmacro %}

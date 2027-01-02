@@ -97,6 +97,32 @@
     return `<li class="speech"><div class="speech-meta">${meta}</div>${body}</li>`;
   }
 
+  // One download per speeches.json, shared by the speech list and the agenda list on the same page.
+  const fetched = new Map();
+  function fetchSpeeches(url) {
+    if (!fetched.has(url)) {
+      fetched.set(url, fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .catch(e => { fetched.delete(url); throw e; }));  // allow another try
+    }
+    return fetched.get(url);
+  }
+
+  // An expanded speech collapses again when its text is clicked (but not when the click ends a text selection,
+  // or lands on a link). If its top has scrolled out of view, bring it back so the reader keeps their place.
+  function collapseOnClick(list) {
+    list.addEventListener('click', e => {
+      const full = e.target.closest('.full');
+      if (!full || e.target.closest('a') || (getSelection().toString() && !e.target.closest('.less'))) return;
+      const details = full.closest('details');
+      details.open = false;
+      const speech = details.closest('.speech');
+      if (speech.getBoundingClientRect().top < 0) speech.scrollIntoView();
+    });
+  }
+
+  // For other lists of the same speeches (static/agenda-list.js).
+  window.Speeches = { fetch: fetchSpeeches, html: (s, opts) => speechHtml(s, [], 0, opts), collapseOnClick };
+
   window.setupSpeeches = function (root, url, { lazy = false, speakerUrl = null, parties = null, meetingUrl = null } = {}) {
     const opts = { speakerUrl, parties, meetingUrl };
     const form = root.querySelector('#sp-form'), qInput = root.querySelector('#sp-q'),
@@ -163,16 +189,7 @@
     clear.addEventListener('click', e => {
       e.preventDefault(); state.q = ''; state.meeting = ''; state.page = 1; render(); root.scrollIntoView();
     });
-    // An expanded speech collapses again when its text is clicked (but not when the click ends a text selection,
-    // or lands on a link). If its top has scrolled out of view, bring it back so the reader keeps their place.
-    list.addEventListener('click', e => {
-      const full = e.target.closest('.full');
-      if (!full || e.target.closest('a') || (getSelection().toString() && !e.target.closest('.less'))) return;
-      const details = full.closest('details');
-      details.open = false;
-      const speech = details.closest('.speech');
-      if (speech.getBoundingClientRect().top < 0) speech.scrollIntoView();
-    });
+    collapseOnClick(list);
     pager.addEventListener('click', e => {
       const go = e.target.closest('[data-go]');
       if (go) { e.preventDefault(); state.page += +go.dataset.go; render(); root.scrollIntoView(); }
@@ -181,7 +198,7 @@
     function load() {
       if (started) return;
       started = true;
-      fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
+      fetchSpeeches(url).then(data => {
         all = data;
         const counts = new Map();
         for (const s of all) counts.set(s.date, (counts.get(s.date) || 0) + 1);
