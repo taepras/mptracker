@@ -88,6 +88,12 @@ and a link check over `dist/`.
   the agenda of the same kind (House/joint) whose dates include it. A meeting's length is its clips added up (each clip is
   ~5 min of wall clock), not first-to-last time: multi-day sittings are one meeting with clips from every day. The PIS
   "เปิดประชุมเวลา" notes are not the start of the sitting (they come after the consultations), so they aren't used.
+  `link_speeches_to_agendas` fills `speech_agenda_items` (approximate): each item taken up starts at its agenda time, or
+  without one at the first speech naming it (`_agenda_key`); a speech belongs to the latest start before it. Only about
+  half the main items have a time, so the name match matters. `agenda_items.category` (bill/motion/report/question/
+  consult/other) groups the "วาระที่อภิปราย" lists on MP and party pages.
+- **Deploys use the last data update's database:** pages.yml exports with the DB on the release, which can predate new
+  tables or columns. Guard new tables in `web/app.py` with `has_table()` so the site still builds (PR 6 broke this).
 - **Presiding officers** (`persons.is_presiding`) are excluded from party clouds, the meetings calendar and each
   meeting's page (cloud, party donut, speaker bubbles; `meeting_terms` already leaves them out); their speech is procedure.
 - **Whole-word search:** the browser has no Thai segmenter, so `build_db.py` stores word boundaries per speech

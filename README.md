@@ -125,6 +125,7 @@ Main tables (full schema with comments in [`pipeline/schema.sql`](pipeline/schem
 | `persons`, `person_aliases` | One row per person; every raw spelling of their name is an alias |
 | `members` | Official roster of the House (hris.parliament.go.th): party, province, district for every sitting MP, linked to `persons` |
 | `agendas`, `agenda_items` | Official agenda of each sitting (pis.parliament.go.th), its items, which were taken up and the clerk's result notes; linked to `meetings` |
+| `speech_agenda_items` | Which agenda item each speech was given under (approximate, from agenda times and item names in the speeches) |
 | `parties` | Party names, English names and colours (from `pipeline/party_colors.json`) |
 | `speeches`, `speech_segments` | Continuous turns by one speaker, built from segments |
 | `terms`, `speech_terms` | Thai-tokenized word counts per speech; `terms.is_stopword` is editable |

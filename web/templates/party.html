@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import party_icon %}
+{% from "_macros.html" import party_icon, agenda_spoken %}
 {% block title %}พรรค{{ party.name }} — MP Tracker{% endblock %}
 {% macro rank_note(r) -%}
   {%- if r %}<dd class="sub">อันดับ {{ r.rank }} {% if r.tied > 1 %}ร่วม {% endif %} / {{ r.of }}</dd>{% endif -%}
@@ -76,6 +76,7 @@
     <div class="seg" role="group" id="list-tabs" aria-label="รายการ">
       <button type="button" data-tab="members" aria-pressed="true" class="on">สมาชิกที่อภิปราย ({{ members|length }} คน)</button>
       <button type="button" data-tab="speeches" aria-pressed="false">คำอภิปราย <span id="sp-total">({{ stats.speeches|num }})</span></button>
+      {% if agenda %}<button type="button" data-tab="agenda" aria-pressed="false">วาระที่อภิปราย ({{ agenda|sum(attribute='rows', start=[])|length }})</button>{% endif %}
     </div>
   </div>
   <div class="filters" id="filters-members">
@@ -137,6 +138,7 @@
   </table>
   </div>
   </div>
+  {% if agenda %}<div id="panel-agenda" hidden>{{ agenda_spoken(agenda, party=True) }}</div>{% endif %}
   <div id="panel-speeches" hidden>
     <ol class="speeches" id="sp-list"><li class="muted">กำลังโหลดคำอภิปราย…</li></ol>
     <nav class="pager" id="sp-pager" hidden></nav>
@@ -152,6 +154,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.2.2/wordcloud2.min.js"></script>
 <script src="{{ url_for('static', filename='cloud.js') }}"></script>
 <script src="{{ url_for('static', filename='speeches.js') }}"></script>
+<script src="{{ url_for('static', filename='agenda-list.js') }}"></script>
 <script>
   // The party's transcripts download only when their tab is first opened (the file is several MB).
   const speeches = setupSpeeches(document.getElementById('list-section'),
@@ -169,8 +172,10 @@
       b.setAttribute('aria-pressed', on);
     }
     const inSpeeches = tab === 'speeches';
-    document.getElementById('panel-members').hidden = inSpeeches;
-    document.getElementById('filters-members').hidden = inSpeeches;
+    document.getElementById('panel-members').hidden = tab !== 'members';
+    document.getElementById('filters-members').hidden = tab !== 'members';
+    const agendaPanel = document.getElementById('panel-agenda');
+    if (agendaPanel) agendaPanel.hidden = tab !== 'agenda';
     document.getElementById('panel-speeches').hidden = !inSpeeches;
     document.getElementById('sp-form').hidden = !inSpeeches;
     PageState.set('list', tab);
@@ -180,6 +185,7 @@
   // a shared link such as ?q=งบประมาณ, or coming back to the page, reopens the transcript tab
   const spParams = new URLSearchParams(location.search);
   if (['q', 'meeting', 'page'].some(k => spParams.has(k)) || PageState.get('list', 'members') === 'speeches') showList('speeches');
+  else if (PageState.get('list', 'members') === 'agenda' && document.getElementById('panel-agenda')) showList('agenda');
 
   // Clicking a word in the cloud opens the transcripts filtered to that word, with the matches highlighted.
   const cloud = setupCloud(document.getElementById('cloud'), {{ url_for('party_cloud', party_id=party.id, mode='MODE')|tojson }},

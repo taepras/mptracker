@@ -10,3 +10,35 @@
 
 {# A share (0–1) as a percentage with one decimal; tiny non-zero shares read "<0.1%" rather than "0.0%". #}
 {% macro pct(x) -%}{% if x < 0.001 %}&lt;0.1%{% else %}{{ '%.1f'|format(x * 100) }}%{% endif %}{%- endmacro %}
+
+{# The agenda items someone (or a party) spoke under, grouped by kind, with a row of filter buttons; see app.spoken_agenda.
+   The buttons are wired up by static/agenda-list.js. #}
+{% macro agenda_spoken(groups, party=False) %}
+{% set total = groups|sum(attribute='rows', start=[])|length %}
+<div class="agenda-spoken" data-agenda-spoken>
+  <div class="agenda-filter" role="group" aria-label="ประเภทวาระ">
+    <button type="button" class="chip-btn on" data-cat="">ทั้งหมด <span class="muted">{{ total }}</span></button>
+    {% for g in groups %}<button type="button" class="chip-btn" data-cat="{{ g.key }}">{{ g.label }} <span class="muted">{{ g.rows|length }}</span></button>{% endfor %}
+  </div>
+  {% for g in groups %}
+  <section class="agenda-cat" data-cat="{{ g.key }}">
+    <h3>{{ g.label }} <span class="muted small">{{ g.rows|length }} เรื่อง</span></h3>
+    <ol class="agenda-rows">
+      {% for it in g.rows %}
+      <li>
+        <a class="ag-date small" href="{{ url_for('meeting', date=it.date) }}#ag-{{ it.id }}">{{ it.date|thaidate }}</a>
+        <div class="ag-body">
+          <a href="{{ url_for('meeting', date=it.date) }}#ag-{{ it.id }}" title="{{ it.title }}">{{ it.short }}</a>
+          {% if party and it.people %}
+          <div class="muted small">{% for p in it.people[:4] %}<a class="plain" href="{{ url_for('mp', pid=p.id) }}">{{ p.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if it.people|length > 4 %} และอีก {{ it.people|length - 4 }} คน{% endif %}</div>
+          {% endif %}
+        </div>
+        <span class="ag-num small muted">{% if party %}{{ it.people|length }} คน · {% endif %}{{ it.words|num }} คำ</span>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endfor %}
+  <p class="muted small">จับคู่คำอภิปรายกับวาระโดยประมาณ จากเวลาในระเบียบวาระของสำนักงานเลขาธิการสภาฯ และชื่อเรื่องที่ผู้อภิปรายกล่าวถึง · คลิกเพื่อดูวาระในการประชุมนั้น</p>
+</div>
+{% endmacro %}

@@ -1,18 +1,30 @@
 {% extends "base.html" %}
 {% from "_macros.html" import pct %}
 {% macro agenda_item(it) %}
-<li class="ag-item{% if not it.reached %} ag-skipped{% endif %}">
+<li class="ag-item{% if not it.reached %} ag-skipped{% endif %}" id="ag-{{ it.id }}">
   <div class="ag-line">
     {% if it.bullet and it.bullet != '-' %}<span class="ag-bullet">{{ it.bullet }}</span>{% endif %}
     <span class="ag-title">{{ it.title }}</span>
     {% if it.time %}<span class="ag-time muted small">{{ it.time }} น.</span>{% endif %}
   </div>
+  {% if it.speakers %}
+  <div class="ag-speakers small">
+    <span class="muted">ผู้อภิปราย {{ it.speakers|length }} คน</span>
+    {% for sp in it.speakers[:12] %}{{ speaker_chip(sp) }}{% endfor %}
+    {% if it.speakers|length > 12 %}
+    <details class="ag-more"><summary>และอีก {{ it.speakers|length - 12 }} คน</summary>
+      {% for sp in it.speakers[12:] %}{{ speaker_chip(sp) }}{% endfor %}
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}
   {% if it.result %}
   <details class="ag-result small"><summary>ผลการพิจารณา</summary><p>{{ it.result }}</p></details>
   {% endif %}
   {{ agenda_children(it) }}
 </li>
 {% endmacro %}
+{% macro speaker_chip(sp) %}<a class="ag-speaker" href="{{ url_for('mp', pid=sp.id) }}" title="{{ sp.party or 'ไม่ระบุพรรค' }} · {{ sp.words|num }} คำ">{% if sp.color %}<span class="swatch" style="--pc: {{ sp.color }}"></span>{% endif %}{{ sp.name }}</a>{% endmacro %}
 {% macro agenda_children(it) %}
 {% set done = it.children|selectattr('reached')|list %}
 {% set rest = it.children|rejectattr('reached')|list %}
@@ -140,7 +152,8 @@
     <a class="small" href="{{ m.agenda.url }}" target="_blank" rel="noopener">ต้นฉบับจากสำนักงานเลขาธิการสภาฯ ↗</a>
   </div>
   <p class="muted small">{{ m.agenda.title }}{% if m.agenda.days > 1 %} · ประชุม {{ m.agenda.days }} วัน{% endif %}
-    · เรื่องที่ได้พิจารณาแสดงเป็นตัวเข้ม พร้อมเวลาที่เริ่มพิจารณา · กด “ผลการพิจารณา” เพื่ออ่านบันทึกของเจ้าหน้าที่</p>
+    · เรื่องที่ได้พิจารณาแสดงเป็นตัวเข้ม พร้อมเวลาที่เริ่มพิจารณา · กด “ผลการพิจารณา” เพื่ออ่านบันทึกของเจ้าหน้าที่
+    · ผู้อภิปรายแต่ละวาระจับคู่โดยประมาณจากเวลาและชื่อเรื่องที่กล่าวถึง (ไม่รวมประธานในที่ประชุม)</p>
   <ol class="agenda-tree">
     {% for it in m.agenda["items"] %}{{ agenda_item(it) }}{% endfor %}
   </ol>
@@ -207,6 +220,13 @@
     speechesEl.hidden = tab !== 'speeches';
     speakersEl.hidden = tab !== 'speakers';
     document.getElementById('agenda').hidden = tab !== 'agenda';
+  }
+  // links such as /meeting/<date>/#ag-123 (from an MP's or a party's agenda list) open the agenda at that item
+  if (location.hash === '#agenda' || location.hash.startsWith('#ag-')) {
+    showTab('agenda');
+    const target = document.getElementById(location.hash.slice(1));
+    for (let el = target; el; el = el.parentElement) if (el.tagName === 'DETAILS') el.open = true;
+    if (target) { target.classList.add('ag-target'); requestAnimationFrame(() => target.scrollIntoView({ block: 'start' })); }
   }
   document.querySelectorAll('[data-show-tab]').forEach(b => b.addEventListener('click', () => {
     showTab(b.dataset.showTab);

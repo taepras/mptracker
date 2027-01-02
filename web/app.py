@@ -315,11 +315,55 @@ def short_agenda_title(title: str) -> str:
     return t.strip()
 
 
+AGENDA_CATEGORIES = [("bill", "ร่างกฎหมาย"), ("motion", "ญัตติ"), ("report", "รายงาน"), ("question", "กระทู้ถาม"),
+                     ("consult", "ข้อหารือ"), ("other", "เรื่องอื่น ๆ")]
+
+
+def has_table(conn: sqlite3.Connection, name: str) -> bool:
+    """Whether the database has this table: the site is deployed with the database of the last data update, which
+    may predate a table that the code already knows about."""
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone() is not None
+
+
+def spoken_agenda(conn: sqlite3.Connection, where: str, args: tuple, with_people: bool = False) -> list[dict]:
+    """The agenda items that the speeches matching `where` (over speeches s) were given under, grouped by kind
+    (AGENDA_CATEGORIES): [{key, label, rows: [{id, date, title, short, speeches, words, people?}]}], newest first.
+    with_people adds the speakers of each item (most words first), as for a party."""
+    if not has_table(conn, "speech_agenda_items"):
+        return []
+    rows = conn.execute(
+        f"""SELECT ai.id, ai.title, ai.category, m.meeting_date AS date, COUNT(*) AS speeches, SUM(s.word_count) AS words
+            FROM speech_agenda_items sai JOIN speeches s ON s.id = sai.speech_id
+            JOIN agenda_items ai ON ai.id = sai.agenda_item_id JOIN meetings m ON m.id = s.meeting_id
+            WHERE {where} GROUP BY ai.id ORDER BY m.meeting_date DESC, ai.ordinal""", args).fetchall()
+    people: dict[int, list] = {}
+    if with_people:
+        for r in conn.execute(
+                f"""SELECT sai.agenda_item_id AS iid, p.id, p.name, SUM(s.word_count) AS words
+                    FROM speech_agenda_items sai JOIN speeches s ON s.id = sai.speech_id JOIN persons p ON p.id = s.person_id
+                    WHERE {where} GROUP BY sai.agenda_item_id, p.id ORDER BY words DESC""", args):
+            people.setdefault(r["iid"], []).append({"id": r["id"], "name": display_name(r["name"]), "words": r["words"]})
+    groups = {k: {"key": k, "label": label, "rows": []} for k, label in AGENDA_CATEGORIES}
+    seen = set()
+    for r in rows:
+        # items taken together (several drafts of one bill) share the same speeches: list them once
+        dup = (r["date"], short_agenda_title(r["title"]), r["speeches"], r["words"])
+        if dup in seen:
+            continue
+        seen.add(dup)
+        it = {k: r[k] for k in ("id", "title", "date", "speeches", "words")}
+        it["short"] = short_agenda_title(r["title"])
+        if with_people:
+            it["people"] = people.get(r["id"], [])
+        groups.get(r["category"] or "other", groups["other"])["rows"].append(it)
+    return [g for g in groups.values() if g["rows"]]
+
+
 def meeting_agendas(conn: sqlite3.Connection, meeting_id: int | None = None) -> dict[int, dict]:
     """meeting id → its official agenda: {url, title, days, main: [items of the main business taken up], items?}.
     With meeting_id, that meeting only, with the whole agenda tree as `items` (each with `children`)."""
     out: dict[int, dict] = {}
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agendas'").fetchone():
+    if not has_table(conn, "agendas"):
         return out  # a database built before agendas existed: pages work, just without them
     where, args = ("WHERE a.meeting_id = ?", (meeting_id,)) if meeting_id else ("WHERE a.meeting_id IS NOT NULL", ())
     for a in conn.execute(f"SELECT * FROM agendas a {where}", args):
@@ -351,9 +395,23 @@ def meeting_agendas(conn: sqlite3.Connection, meeting_id: int | None = None) -> 
                 ag["main"].append(it)
         if meeting_id:
             ag["items"] = [it for it in items if it["level"] == 1]
+            if has_table(conn, "speech_agenda_items"):  # who spoke under each item (presiding officers left out)
+                by_item = {it["id"]: it for it in items}
+                for r in conn.execute(
+                        """SELECT sai.agenda_item_id AS iid, p.id, p.name, pa.color, pa.name AS party, SUM(s.word_count) AS words
+                           FROM speech_agenda_items sai JOIN speeches s ON s.id = sai.speech_id
+                           JOIN persons p ON p.id = s.person_id LEFT JOIN parties pa ON pa.id = s.party_id
+                           JOIN agenda_items ai ON ai.id = sai.agenda_item_id
+                           WHERE ai.agenda_id = ? AND NOT p.is_presiding
+                           GROUP BY sai.agenda_item_id, p.id ORDER BY words DESC""", (ag["id"],)):
+                    if r["iid"] in by_item:
+                        by_item[r["iid"]].setdefault("speakers", []).append(
+                            {"id": r["id"], "name": display_name(r["name"]), "color": r["color"], "party": r["party"],
+                             "words": r["words"]})
 
             def mark(it: dict) -> bool:  # reached: it, or anything under it, was taken up or has a result noted
-                it["reached"] = any([mark(c) for c in it["children"]]) or it["taken_up"] or bool(it["result"])
+                it["reached"] = (any([mark(c) for c in it["children"]]) or it["taken_up"] or bool(it["result"])
+                                 or bool(it.get("speakers")))
                 return it["reached"]
             for it in ag["items"]:
                 mark(it)
@@ -576,6 +634,7 @@ def mp(pid: int):
                            total_meetings=total_meetings,
                            ranks=person_ranks(conn, pid),
                            top_words=app.config["WORD_STATS"]["top_words"].get(pid, []),
+                           agenda=spoken_agenda(conn, "s.person_id = ?", (pid,)),
                            province=province[0] if province else None)
 
 
@@ -681,7 +740,9 @@ def party(party_id: int):
     # one bubble per speaker, area = words spoken for this party, in the party's colour
     bubbles = [bubble(m["name"], m["words"], p["color"], url_for("mp", pid=m["id"]), sub=f"{m['words']:,} คำ")
                for m in members]
-    return render_template("party.html", party=p, stats=stats, house=house, ranks=party_ranks(conn, party_id),
+    agenda = spoken_agenda(conn, "s.party_id = ? AND s.person_id NOT IN (SELECT id FROM persons WHERE is_presiding)",
+                           (party_id,), with_people=True)
+    return render_template("party.html", party=p, stats=stats, house=house, ranks=party_ranks(conn, party_id), agenda=agenda,
                            members=members, bubbles=bubbles, top_words=app.config["WORD_STATS"]["top_words"])
 
 

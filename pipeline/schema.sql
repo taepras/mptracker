@@ -121,9 +121,20 @@ CREATE TABLE IF NOT EXISTS agenda_items (
   taken_up   INTEGER NOT NULL,               -- the sitting reached it (PIS agendaStatus 2)
   time       TEXT,                           -- 'HH:MM' it was taken up, when noted
   extra      TEXT,                           -- e.g. '(ไม่มี)' for an empty heading
-  result     TEXT                            -- the clerk's note of what happened (ผลการพิจารณา), plain text
+  result     TEXT,                           -- the clerk's note of what happened (ผลการพิจารณา), plain text
+  category   TEXT                            -- bill | motion | report | question | consult | other (build_db.agenda_category)
 );
 CREATE INDEX IF NOT EXISTS idx_agenda_items_agenda ON agenda_items(agenda_id, ordinal);
+
+-- Which agenda item each speech was given under (derived, rebuilt every run; see build_db.link_speeches_to_agendas).
+-- Approximate: from the times on the agenda, or where no time was noted, the first speech naming the item.
+-- Items considered together share their speeches, so a speech can belong to more than one item.
+CREATE TABLE IF NOT EXISTS speech_agenda_items (
+  speech_id       INTEGER NOT NULL REFERENCES speeches(id) ON DELETE CASCADE,
+  agenda_item_id  INTEGER NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
+  PRIMARY KEY (speech_id, agenda_item_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_speech_agenda_items_item ON speech_agenda_items(agenda_item_id);
 
 -- ───────────── Speeches: continuous turns by one speaker (derived) ─────────────
 -- Built by merging consecutive segment text with the same speaker, after
