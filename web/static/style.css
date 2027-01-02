@@ -410,7 +410,7 @@ svg.defs { position: absolute; width: 0; height: 0; }
   /* each meeting becomes a stacked block: date, words, bar */
   .meeting-list table, .meeting-list tbody { display: block; width: 100%; }
   .meeting-list td[data-unit]::after { content: " " attr(data-unit); color: var(--muted); font-size: 0.85em; }
-  .meeting-list tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .meeting-list tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
   .meeting-list td { display: block; padding: 0; border: 0; min-width: 0; }
   .meeting-list .bar-cell, .meeting-list .words-cell { grid-column: 1 / -1; width: auto; min-width: 0; }
   .meeting-list .words-cell { order: 1; } /* after the date/คำ/คน line, though second in the table */
@@ -446,3 +446,28 @@ svg.defs { position: absolute; width: 0; height: 0; }
 @media (max-width: 600px) { .speaker-row { grid-template-columns: 2em 1fr auto; } .speaker-actions { grid-column: 2 / -1; flex-direction: row; gap: 12px; } }
 .speaker-kw .chip { background: transparent; color: var(--muted); border: 1px solid var(--line); font-size: 0.78rem; padding: 0 10px; }
 .people-grid td:has(+ td.chips-cell) { padding-right: 0; } /* the last column before the tags cell */
+
+/* official agenda (ระเบียบวาระ): a short list of the main business on the meetings list and meeting page,
+   and the whole agenda tree in the meeting page's ระเบียบวาระ tab */
+.agenda-brief { list-style: none; margin: 4px 0 0; padding: 0; line-height: 1.45; }
+.agenda-brief li { position: relative; padding-left: 12px; }
+.agenda-brief li::before { content: "•"; position: absolute; left: 0; color: var(--muted); }
+.agenda-brief li.more::before { content: ""; }
+.meeting-list .duration-cell { white-space: nowrap; }
+.agenda-main { margin: 12px 0 4px; }
+.agenda-main ul { margin: 4px 0 6px; padding-left: 18px; line-height: 1.5; }
+.agenda-section .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.agenda-tree, .ag-children { list-style: none; margin: 0; padding: 0; }
+.agenda-tree > .ag-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ag-children { margin: 6px 0 0 18px; }
+.ag-children > .ag-item { padding: 4px 0; }
+.ag-line { display: flex; gap: 8px; align-items: baseline; }
+.ag-bullet { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.ag-title { flex: 1; min-width: 0; }
+.ag-item:not(.ag-skipped) > .ag-line .ag-title { font-weight: 600; }
+.ag-skipped > .ag-line { color: var(--muted); }
+.ag-time { flex: none; font-variant-numeric: tabular-nums; }
+.ag-result, .ag-rest { margin: 4px 0 0; }
+.ag-result summary, .ag-rest summary { cursor: pointer; color: var(--link, var(--accent)); width: fit-content; }
+.ag-result p { white-space: pre-line; margin: 6px 0 4px; padding: 8px 12px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; max-height: 24em; overflow: auto; }

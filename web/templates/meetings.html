@@ -54,7 +54,7 @@
           </a>
           <div class="day-tip" role="tooltip">
             <strong>{{ m.label }}</strong>
-            <span class="muted">{{ m.words|num }} คำ · {{ m.people }} คน</span>
+            <span class="muted">{% if m.duration %}{{ m.duration|hm }} · {% endif %}{{ m.words|num }} คำ · {{ m.people }} คน</span>
             <ul>
               {% for p in m.parties[:6] %}
               <li><span class="swatch" style="--pc: {{ p.color }}"></span><span>{{ p.name }}</span><span class="r">{{ pct(p.share) }}</span></li>
@@ -76,6 +76,7 @@
     <tr>
       <th data-key="date" data-type="num"><button type="button">วันที่</button></th>
       <th data-key="topwords"><button type="button">คำเด่น</button></th>
+      <th data-key="duration" data-type="num" class="r"><button type="button" title="เวลาที่ประชุมจริง รวมทุกวันของการประชุม">ความยาว</button></th>
       <th data-key="words" data-type="num" class="r"><button type="button">คำ</button></th>
       <th data-key="people" data-type="num" class="r"><button type="button">คน</button></th>
       <th data-key="share" data-type="num" class="bar-head">
@@ -89,16 +90,23 @@
   </thead>
   <tbody>
   {% for m in meetings %}
-    <tr data-date="{{ m.date.replace('-', '') }}" data-words="{{ m.words }}" data-people="{{ m.people }}"
+    <tr data-date="{{ m.date.replace('-', '') }}" data-duration="{{ m.duration }}" data-words="{{ m.words }}" data-people="{{ m.people }}"
         data-lead="{{ '%.5f'|format(m.parties[0].share if m.parties else 0) }}" data-topwords="{{ m.top_words|join(' ') }}"
         {% for p in m.parties %}data-p{{ p.id }}="{{ '%.5f'|format(p.share) }}" {% endfor %}>
       <td class="name">
         <a class="row-link" href="{{ url_for('meeting', date=m.date) }}">{{ m.weekday }} {{ m.label }}</a>
         <div class="person-sub muted small">{{ m.title }}{% if m.session %} ครั้งที่ {{ m.session }}{% endif %}</div>
+        {% if m.agenda and m.agenda.main %}
+        <ul class="agenda-brief small" aria-label="เรื่องหลักที่พิจารณา (จากระเบียบวาระ)">
+          {% for it in m.agenda.main[:3] %}<li title="{{ it.title }}">{{ it.short }}</li>{% endfor %}
+          {% if m.agenda.main|length > 3 %}<li class="muted more">และอีก {{ m.agenda.main|length - 3 }} เรื่อง</li>{% endif %}
+        </ul>
+        {% endif %}
       </td>
       <td class="words-cell">
         {% for w in m.top_words %}<a class="word-chip" href="{{ url_for('meeting', date=m.date) }}?q={{ w|urlencode }}#speeches">{{ w }}</a>{% endfor %}
       </td>
+      <td class="r duration-cell">{% if m.duration %}{{ m.duration|hm }}{% if m.days > 1 %}<div class="muted small">{{ m.days }} วัน</div>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
       <td class="r" data-unit="คำ">{{ m.words|num }}</td>
       <td class="r" data-unit="คน">{{ m.people }}</td>
       <td class="bar-cell">

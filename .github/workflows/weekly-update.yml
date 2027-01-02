@@ -70,6 +70,10 @@ jobs:
         continue-on-error: true   # optional: build_db.py keeps working with the previous roster
         run: python pipeline/scrape_members.py
 
+      - name: Fetch official agendas
+        continue-on-error: true   # optional: meetings pages show the agendas already saved in data/agendas
+        run: python pipeline/scrape_agendas.py
+
       - name: Build database
         run: python pipeline/build_db.py
 

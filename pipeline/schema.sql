@@ -92,6 +92,39 @@ CREATE TABLE IF NOT EXISTS clip_site_tags (
   PRIMARY KEY (clip_id, tag_id)
 );
 
+-- ───────────── Official agendas (ระเบียบวาระการประชุม) ─────────────
+-- From the Secretariat's PIS system via scrape_agendas.py (data/agendas/*.json). Rebuilt on every build_db.py run,
+-- then linked to the transcript meeting held on one of the agenda's dates.
+CREATE TABLE IF NOT EXISTS agendas (
+  id              INTEGER PRIMARY KEY,
+  kind            TEXT NOT NULL,             -- 'house' | 'joint' (ประชุมร่วมกันของรัฐสภา)
+  site_key        TEXT NOT NULL,             -- PIS meetId
+  url             TEXT NOT NULL,             -- the agenda page on pis.parliament.go.th
+  title           TEXT,                      -- 'ครั้งที่ ๓๓ (สมัยสามัญประจำปีครั้งที่สอง) เป็นพิเศษ'
+  first_date      TEXT NOT NULL,             -- 'YYYY-MM-DD'; a sitting can run over several days
+  last_date       TEXT NOT NULL,
+  session_number  INTEGER,                   -- ครั้งที่
+  meeting_id      INTEGER REFERENCES meetings(id) ON DELETE SET NULL,
+  fetched_at      TEXT,
+  UNIQUE (kind, site_key)
+);
+CREATE INDEX IF NOT EXISTS idx_agendas_meeting ON agendas(meeting_id);
+
+CREATE TABLE IF NOT EXISTS agenda_items (
+  id         INTEGER PRIMARY KEY,
+  agenda_id  INTEGER NOT NULL REFERENCES agendas(id) ON DELETE CASCADE,
+  parent_id  INTEGER REFERENCES agenda_items(id) ON DELETE CASCADE,
+  ordinal    INTEGER NOT NULL,               -- order on the agenda (depth first)
+  level      INTEGER NOT NULL,               -- 1 = heading such as เรื่องด่วน, 2 = a bill or motion under it, …
+  bullet     TEXT,                           -- '(4)', '4.1', '1.'
+  title      TEXT NOT NULL,
+  taken_up   INTEGER NOT NULL,               -- the sitting reached it (PIS agendaStatus 2)
+  time       TEXT,                           -- 'HH:MM' it was taken up, when noted
+  extra      TEXT,                           -- e.g. '(ไม่มี)' for an empty heading
+  result     TEXT                            -- the clerk's note of what happened (ผลการพิจารณา), plain text
+);
+CREATE INDEX IF NOT EXISTS idx_agenda_items_agenda ON agenda_items(agenda_id, ordinal);
+
 -- ───────────── Speeches: continuous turns by one speaker (derived) ─────────────
 -- Built by merging consecutive segment text with the same speaker, after
 --   * trimming text repeated at clip/segment boundaries, and

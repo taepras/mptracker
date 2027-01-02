@@ -133,6 +133,14 @@ def fmt_mmss(sec) -> str:
     return f"{sec // 60}:{sec % 60:02d}"
 
 
+@app.template_filter("hm")
+def fmt_hm(sec) -> str:
+    """Seconds as a Thai duration: '9 ชม. 52 นาที', '45 นาที'."""
+    minutes = round((sec or 0) / 60)
+    h, m = divmod(minutes, 60)
+    return f"{h} ชม. {m} นาที" if h else f"{m} นาที"
+
+
 @app.template_filter("thaidate")
 def fmt_thaidate(iso: str) -> str:
     months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
@@ -293,6 +301,65 @@ def ring_segments(parts: list[dict]) -> list[dict]:
     return segs
 
 
+# Agenda headings whose items are routine business (questions, announcements, minutes, committee seats):
+# left out of a meeting's "main business" summary, though the full agenda still lists them.
+ROUTINE_AGENDA = ("กระทู้ถาม", "ข้อหารือ", "รับรอง", "เรื่องที่ประธานจะแจ้ง", "เรื่องอื่น")
+
+
+def short_agenda_title(title: str) -> str:
+    """Shorter bill names for lists: 'ร่างพระราชบัญญัติแรงงานทางทะเล (ฉบับที่ ..) พ.ศ. ....' -> 'ร่าง พ.ร.บ.แรงงานทางทะเล'."""
+    t = title.replace("ร่างพระราชบัญญัติประกอบรัฐธรรมนูญ", "ร่าง พ.ร.ป.").replace("ร่างพระราชบัญญัติ", "ร่าง พ.ร.บ.")
+    t = t.replace("ร่างพระราชกำหนด", "ร่าง พ.ร.ก.").replace("พระราชกำหนด", "พ.ร.ก.")
+    t = re.sub(r"\s*\(ฉบับที่ \.\.\)", "", t)
+    t = re.sub(r"\s*พ\.ศ\. \.{3,}", "", t)
+    return t.strip()
+
+
+def meeting_agendas(conn: sqlite3.Connection, meeting_id: int | None = None) -> dict[int, dict]:
+    """meeting id → its official agenda: {url, title, days, main: [items of the main business taken up], items?}.
+    With meeting_id, that meeting only, with the whole agenda tree as `items` (each with `children`)."""
+    where, args = ("WHERE a.meeting_id = ?", (meeting_id,)) if meeting_id else ("WHERE a.meeting_id IS NOT NULL", ())
+    out: dict[int, dict] = {}
+    for a in conn.execute(f"SELECT * FROM agendas a {where}", args):
+        days = (datetime.date.fromisoformat(a["last_date"]) - datetime.date.fromisoformat(a["first_date"])).days + 1
+        out[a["meeting_id"]] = {"id": a["id"], "url": a["url"], "title": a["title"], "days": days, "main": [], "_by_id": {}}
+    by_agenda = {v["id"]: v for v in out.values()}
+    if not by_agenda:
+        return out
+    q = f"""SELECT i.* FROM agenda_items i JOIN agendas a ON a.id = i.agenda_id {where}
+            {"" if meeting_id else "AND (i.taken_up OR i.level <= 2)"} ORDER BY i.agenda_id, i.ordinal"""
+    for r in conn.execute(q, args):
+        ag = by_agenda[r["agenda_id"]]
+        it = {k: r[k] for k in ("id", "level", "bullet", "title", "time", "extra", "result")}
+        it["taken_up"] = bool(r["taken_up"])
+        it["short"] = short_agenda_title(r["title"])
+        it["children"] = []
+        ag["_by_id"][r["id"]] = it
+        parent = ag["_by_id"].get(r["parent_id"])
+        it["top"] = parent["top"] if parent else it
+        if parent:
+            parent["children"].append(it)
+    for ag in by_agenda.values():
+        items = ag.pop("_by_id").values()
+        for it in items:
+            routine = it["top"]["title"].startswith(ROUTINE_AGENDA)
+            it["routine"] = routine
+            # main business: a bill or motion under a heading (level 2), or a heading with nothing under it (เลือกประธาน…)
+            if it["taken_up"] and not routine and (it["level"] == 2 or (it["level"] == 1 and not it["children"])):
+                ag["main"].append(it)
+        if meeting_id:
+            ag["items"] = [it for it in items if it["level"] == 1]
+
+            def mark(it: dict) -> bool:  # reached: it, or anything under it, was taken up or has a result noted
+                it["reached"] = any([mark(c) for c in it["children"]]) or it["taken_up"] or bool(it["result"])
+                return it["reached"]
+            for it in ag["items"]:
+                mark(it)
+        for it in items:
+            del it["top"]  # no cycles in what templates and JSON see
+    return out
+
+
 def meeting_days(conn: sqlite3.Connection) -> dict[str, dict]:
     """Every meeting by date ('YYYY-MM-DD', one meeting per day) with its parties' shares of the words spoken
     (presiding officers left out, as in the party clouds) and the ring segments drawn for them."""
@@ -306,6 +373,7 @@ def meeting_days(conn: sqlite3.Connection) -> dict[str, dict]:
            LEFT JOIN parties pa ON pa.id = s.party_id
            GROUP BY m.id, s.party_id ORDER BY m.meeting_date, words DESC""").fetchall()
     days: dict[str, dict] = {}
+    by_id: dict[int, dict] = {}
     for r in rows:
         d = days.setdefault(r["meeting_date"], {
             "id": r["id"], "date": r["meeting_date"], "title": r["title"], "episode": r["episode"], "session": r["session_number"],
@@ -325,6 +393,21 @@ def meeting_days(conn: sqlite3.Connection) -> dict[str, dict]:
                GROUP BY m.id"""):
         if date in days:
             days[date]["people"] = n
+    # length of each meeting: the recorded clips added up (each ~5 min of wall clock), so breaks between the days
+    # of a multi-day sitting don't count; a clip that runs past midnight wraps round
+    for mid, secs, start, end in conn.execute(
+            """SELECT meeting_id,
+                      SUM((strftime('%s', '2000-01-01 ' || end_time) - strftime('%s', '2000-01-01 ' || start_time)
+                           + 86400) % 86400),
+                      (SELECT start_time FROM clips c2 WHERE c2.meeting_id = c.meeting_id ORDER BY seq LIMIT 1),
+                      (SELECT end_time FROM clips c2 WHERE c2.meeting_id = c.meeting_id ORDER BY seq DESC LIMIT 1)
+               FROM clips c WHERE start_time IS NOT NULL AND end_time IS NOT NULL GROUP BY meeting_id"""):
+        by_id.setdefault(mid, {}).update(duration=secs or 0, start=(start or "")[:5], end=(end or "")[:5])
+    agendas = meeting_agendas(conn)
+    for d in days.values():
+        d.update({"duration": 0, "start": None, "end": None}, **by_id.get(d["id"], {}))
+        d["agenda"] = agendas.get(d["id"])
+        d["days"] = d["agenda"]["days"] if d["agenda"] else 1
     for d in days.values():
         total = d["words"] or 1
         for p in d["parties"]:
@@ -406,7 +489,9 @@ def meeting(date: str):
         top = sorted(terms.get(r["id"], []), reverse=True)[:TOP_WORDS]
         speakers.append({"id": r["id"], "name": display_name(r["name"]), "party": r["party"], "party_id": r["party_id"],
                          "color": r["color"], "words": r["words"], "keywords": [t for _, t in top]})
-    return render_template("meeting.html", m=days[date], other_color=OTHER_COLOR, min_share=RING_MIN_SHARE,
+    m = days[date]
+    m["agenda"] = meeting_agendas(db(), m["id"]).get(m["id"])  # with the whole agenda tree
+    return render_template("meeting.html", m=m, other_color=OTHER_COLOR, min_share=RING_MIN_SHARE,
                            bubbles=bubbles, speakers=speakers,
                            prev=days[dates[i - 1]] if i > 0 else None,
                            next=days[dates[i + 1]] if i + 1 < len(dates) else None)

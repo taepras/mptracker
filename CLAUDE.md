@@ -10,6 +10,7 @@ Always use the project venv (`.venv/bin/python`); the system Python has no pip a
 ```bash
 .venv/bin/python pipeline/scrape_transcripts.py --since YYYY-MM-DD   # → data/<phase>/*.json (skips saved meetings)
 .venv/bin/python pipeline/scrape_members.py                                # official roster of MPs → data/members.json (party, province)
+.venv/bin/python pipeline/scrape_agendas.py                                # official agendas → data/agendas/*.json (~3 min first run)
 .venv/bin/python pipeline/build_db.py                                # incremental import → mptracker.db (~4 min full)
 .venv/bin/python pipeline/mine_phrases.py                            # re-mine pipeline/lexicon/phrases_mined.txt (~3 min),
                                                                      #   then build_db.py --rebuild
@@ -31,6 +32,10 @@ and a link check over `dist/`.
 - `pipeline/scrape_members.py` — official roster of House members from hris.parliament.go.th → `data/members.json`.
   The server omits its intermediate CA, so the script completes the chain from the certificate's AIA address and
   still verifies everything (never `verify=False`).
+- `pipeline/scrape_agendas.py` — official agendas (ระเบียบวาระ) of House and joint sittings. The lists come from
+  web.parliament.go.th (`news_module/loadAllData`, settings read from the CMS page's inline JS); each agenda is a page on
+  pis.parliament.go.th whose `data-data` attributes hold the agenda tree as JSON (items, taken up or not, time, the clerk's
+  result note). Recent agendas are re-fetched for 21 days because results are typed in after the sitting.
 - `pipeline/build_db.py` — import + derivation. Key pieces: `overlap_cut` (clip-boundary dedup), `MarkerFinder`
   (inline "name (role)  :" markers → speaker reassignment), `PersonLookup` (name-key merging + aliases),
   `Tokenizer` (PyThaiNLP newmm with custom dict), `refresh_aggregates` (`member_terms`, `meeting_terms`, `is_presiding`),
@@ -79,6 +84,10 @@ and a link check over `dist/`.
 - **Party/province gaps:** the transcript site leaves them blank for some MPs. `build_db.py` resets and re-derives
   the fills every run: roster (`members`) first, then self-introductions; `speeches.party_source` records which.
   Roster party is only used for people with no site-given party (an MP who switched party keeps the historical one).
+- **Agendas and meeting length:** `import_agendas` rebuilds `agendas`/`agenda_items` every run and links each meeting to
+  the agenda of the same kind (House/joint) whose dates include it. A meeting's length is its clips added up (each clip is
+  ~5 min of wall clock), not first-to-last time: multi-day sittings are one meeting with clips from every day. The PIS
+  "เปิดประชุมเวลา" notes are not the start of the sitting (they come after the consultations), so they aren't used.
 - **Presiding officers** (`persons.is_presiding`) are excluded from party clouds, the meetings calendar and each
   meeting's page (cloud, party donut, speaker bubbles; `meeting_terms` already leaves them out); their speech is procedure.
 - **Whole-word search:** the browser has no Thai segmenter, so `build_db.py` stores word boundaries per speech
