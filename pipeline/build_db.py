@@ -417,6 +417,8 @@ def migrate(db: sqlite3.Connection) -> None:
         db.execute("ALTER TABLE persons ADD COLUMN is_presiding INTEGER NOT NULL DEFAULT 0")
     if "speeches" not in {r[1] for r in db.execute("PRAGMA table_info(member_terms)")}:
         db.execute("ALTER TABLE member_terms ADD COLUMN speeches INTEGER NOT NULL DEFAULT 0")  # refresh_aggregates fills it
+    if "category" not in {r[1] for r in db.execute("PRAGMA table_info(agenda_items)")}:
+        db.execute("ALTER TABLE agenda_items ADD COLUMN category TEXT")
     cols = {r[1] for r in db.execute("PRAGMA table_info(parties)")}
     for col in ("name_en", "color"):
         if col not in cols:
@@ -525,6 +527,22 @@ def refresh_aggregates(db: sqlite3.Connection) -> None:
                   GROUP BY s.meeting_id, st.term_id""")
 
 
+def agenda_category(heading: str, title: str) -> str:
+    """Kind of agenda item, for grouping what a person or party spoke on: bill | motion | report | question |
+    consult | other. `heading` is the title of the item's top-level heading (เรื่องด่วน, กระทู้ถาม, …)."""
+    if heading.startswith("ข้อหารือ"):
+        return "consult"
+    if heading.startswith("กระทู้"):
+        return "question"
+    if re.match(r"(ร่าง|พระราชกำหนด|ลงมติอนุมัติพระราชกำหนด)", title):
+        return "bill"
+    if "ญัตติ" in title[:20]:
+        return "motion"
+    if "รายงาน" in title[:30]:
+        return "report"
+    return "other"
+
+
 def import_agendas(db: sqlite3.Connection, folder: Path) -> tuple[int, int]:
     """Load the official agendas (data/agendas/*.json from scrape_agendas.py) and link each meeting to its agenda:
     same kind of sitting (House or joint), the meeting's date among the agenda's dates; when a date has more
@@ -546,12 +564,16 @@ def import_agendas(db: sqlite3.Connection, folder: Path) -> tuple[int, int]:
             (a["kind"], a["key"], a["url"], (a.get("headings") or [None, None])[1], min(a["dates"]), max(a["dates"]),
              a.get("session_number"), a.get("fetched_at"))).lastrowid
         ids: dict[int, int] = {}
+        heading = ""
         for i, it in enumerate(a["items"]):
+            if it["level"] == 1:
+                heading = it["title"]
             ids[it["id"]] = db.execute(
-                """INSERT INTO agenda_items (agenda_id, parent_id, ordinal, level, bullet, title, taken_up, time, extra, result)
-                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                """INSERT INTO agenda_items (agenda_id, parent_id, ordinal, level, bullet, title, taken_up, time, extra,
+                                             result, category)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (aid, ids.get(it["parent"]), i, it["level"], it["bullet"], it["title"], int(it["taken_up"]),
-                 it["time"], it["extra"], it["result"])).lastrowid
+                 it["time"], it["extra"], it["result"], agenda_category(heading, it["title"]))).lastrowid
     linked = 0
     for mid, date, title, session in db.execute("SELECT id, meeting_date, title, session_number FROM meetings").fetchall():
         kind = "joint" if "ร่วมกันของรัฐสภา" in (title or "") else "house"
@@ -564,6 +586,100 @@ def import_agendas(db: sqlite3.Connection, folder: Path) -> tuple[int, int]:
             db.execute("UPDATE agendas SET meeting_id = ? WHERE id = ?", (mid, best[0]))
             linked += 1
     return len(files), linked
+
+
+def _clock_secs(hms: str | None) -> int | None:
+    if not hms:
+        return None
+    parts = [int(x) for x in hms.split(":")]
+    return parts[0] * 3600 + parts[1] * 60 + (parts[2] if len(parts) > 2 else 0)
+
+
+def _agenda_key(title: str) -> str | None:
+    """The part of an item's title that speakers say aloud, spaces removed: 'ร่างพระราชบัญญัติประกันสังคม (ฉบับที่ ..)
+    พ.ศ. ....' -> 'ประกันสังคม'; at most 18 characters, so small wording differences still match."""
+    t = re.sub(r"\([^)]*\)", " ", title)
+    t = re.sub(r"พ\.ศ\.\s*\.+", " ", t)
+    t = re.sub(r"^(ร่างพระราชบัญญัติประกอบรัฐธรรมนูญว่าด้วย|ร่างพระราชบัญญัติ|ร่างข้อบังคับ|ญัตติด่วน\s*เรื่อง|"
+               r"ญัตติ\s*เรื่อง|ญัตติ|พระราชกำหนด)\s*", "", t.strip())
+    t = re.sub(r"\s+", "", t)
+    return t[:18] if len(t) >= 6 else None
+
+
+def link_speeches_to_agendas(db: sqlite3.Connection) -> tuple[int, int]:
+    """Give each speech the agenda item it was spoken under (speech_agenda_items). Every item taken up gets a start:
+    the first speech at or after the time noted on the agenda, or, with no time noted, the first speech that names the
+    item (searched from the last timed start on). A speech belongs to the item with the latest start at or before it.
+    Items starting at the same speech were taken together and share it, except that of several timed items only the
+    latest counts (the earlier ones were dealt with without speeches), and a heading gives way to items under it.
+    Clock times are made monotonic, so sittings past midnight and over several days keep their order.
+    Returns (speeches linked, speeches in meetings that have an agenda)."""
+    db.execute("DELETE FROM speech_agenda_items")
+    linked = total = 0
+    for mid, aid in db.execute("SELECT meeting_id, id FROM agendas WHERE meeting_id IS NOT NULL").fetchall():
+        speeches = db.execute("SELECT id, start_clock, text FROM speeches WHERE meeting_id = ? ORDER BY ordinal",
+                              (mid,)).fetchall()
+        if not speeches:
+            continue
+        total += len(speeches)
+        clock, offset, prev = [], 0, None
+        for _, hms, _ in speeches:
+            t = _clock_secs(hms)
+            if t is None:
+                t = (prev - offset) if prev is not None else 0
+            if prev is not None and t + offset < prev - 6 * 3600:
+                offset += 86400
+            prev = t + offset
+            clock.append(prev)
+        texts = [re.sub(r"\s+", "", text) for _, _, text in speeches]
+        items = db.execute("SELECT id, parent_id, title, time FROM agenda_items WHERE agenda_id = ? AND taken_up "
+                           "ORDER BY ordinal", (aid,)).fetchall()
+        parent = dict(db.execute("SELECT id, parent_id FROM agenda_items WHERE agenda_id = ?", (aid,)).fetchall())
+        starts: list[tuple[int, int, int | None]] = []  # (speech index, item id, monotonic time if noted)
+        offset, prev_t, pos = 0, None, 0
+        for iid, _, title, hm in items:
+            k, t = None, None
+            if hm:
+                t = _clock_secs(hm)
+                if prev_t is not None and t + offset < prev_t - 6 * 3600:
+                    offset += 86400
+                t += offset
+                prev_t = t
+                k = next((j for j, c in enumerate(clock) if c >= t - 30), None)
+                if k is not None:
+                    pos = max(pos, k)
+            elif (key := _agenda_key(title)):
+                k = next((j for j in range(pos, len(texts)) if key in texts[j]), None)
+                if k is None:
+                    k = next((j for j in range(pos) if key in texts[j]), None)
+            if k is not None:
+                starts.append((k, iid, t))
+        latest: dict[int, int] = {}
+        for k, _, t in starts:
+            if t is not None:
+                latest[k] = max(latest.get(k, t), t)
+        groups: dict[int, set[int]] = {}
+        for k, iid, t in starts:
+            if t is None or t == latest[k]:
+                groups.setdefault(k, set()).add(iid)
+        for g in groups.values():
+            ancestors = set()
+            for iid in g:
+                while parent.get(iid):
+                    iid = parent[iid]
+                    ancestors.add(iid)
+            g -= ancestors
+        bounds = sorted(groups.items())
+        b = -1
+        rows = []
+        for j, (sid, _, _) in enumerate(speeches):
+            while b + 1 < len(bounds) and bounds[b + 1][0] <= j:
+                b += 1
+            if b >= 0:
+                rows += [(sid, iid) for iid in bounds[b][1]]
+                linked += 1
+        db.executemany("INSERT INTO speech_agenda_items (speech_id, agenda_item_id) VALUES (?, ?)", rows)
+    return linked, total
 
 
 def apply_party_colors(db: sqlite3.Connection) -> None:
@@ -641,6 +757,8 @@ def main() -> None:
         if n_agendas:
             n_meetings = db.execute("SELECT COUNT(*) FROM meetings").fetchone()[0]
             print(f"Agendas: {n_agendas} official agendas, {n_linked} of {n_meetings} meetings linked to one.")
+            n_sp, n_total = link_speeches_to_agendas(db)
+            print(f"  {n_sp:,} of {n_total:,} speeches in those meetings placed under an agenda item.")
         # shown on the site as "data last updated": only bumped when meetings were (re)imported, so a weekly
         # run that finds nothing new keeps the old time; set once on databases that predate this
         if done or not db.execute("SELECT 1 FROM meta WHERE key = 'data_updated_at'").fetchone():

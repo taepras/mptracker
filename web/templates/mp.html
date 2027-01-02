@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import party_icon %}
+{% from "_macros.html" import party_icon, agenda_spoken %}
 {% block title %}{{ person.name|dname }} — MP Tracker{% endblock %}
 {% block content %}
 <div class="split">
@@ -82,6 +82,17 @@
   <div><dt>การประชุมที่อภิปราย</dt><dd>{{ stats.meetings }} <span class="sub">/ {{ total_meetings }}</span></dd>
          <dd class="sub">อันดับ {{ ranks.meetings }}</dd></div>
 </dl>
+{% if agenda %}
+<div class="seg-row list-tabs">
+  <div class="seg" role="group" id="list-tabs" aria-label="มุมมองรายการ">
+    <button type="button" data-tab="speeches" aria-pressed="true" class="on">การอภิปราย</button>
+    <button type="button" data-tab="agenda" aria-pressed="false">วาระที่อภิปราย ({{ agenda|sum(attribute='rows', start=[])|length }})</button>
+  </div>
+</div>
+<section class="agenda-section" id="agenda" hidden>
+  {{ agenda_spoken(agenda) }}
+</section>
+{% endif %}
 <section class="speeches-section" id="speeches">
   <div class="list-head">
   <div class="list-title" aria-hidden="true">{{ person.name }}</div>
@@ -111,11 +122,23 @@
                                  { meetingUrl: date => {{ url_for('meeting', date='0000-00-00')|tojson }}.replace('0000-00-00', date) });
   setupCloud(document.getElementById('cloud'), {{ url_for('mp_cloud', pid=person.id, mode='MODE')|tojson }}, {
     controls: document.getElementById('cloud-modes'),
-    onClick: word => speeches.search(word),
+    onClick: word => { showTab('speeches'); speeches.search(word); },
   });
+  const listTabs = [...document.querySelectorAll('#list-tabs [data-tab]')];
+  function showTab(tab) {  // การอภิปราย / วาระที่อภิปราย, remembered when coming back to the page
+    listTabs.forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    document.getElementById('speeches').hidden = tab === 'agenda';
+    const agenda = document.getElementById('agenda');
+    if (agenda) agenda.hidden = tab !== 'agenda';
+    PageState.set('list', tab);
+  }
+  listTabs.forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  if (listTabs.length && PageState.get('list', 'speeches') === 'agenda' && !location.search) showTab('agenda');
   document.querySelectorAll('.profile .word-chip').forEach(a => a.addEventListener('click', e => {
     e.preventDefault();
+    showTab('speeches');
     speeches.search(a.dataset.word);
   }));
 </script>
+<script src="{{ url_for('static', filename='agenda-list.js') }}"></script>
 {% endblock %}

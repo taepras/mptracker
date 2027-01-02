@@ -471,3 +471,28 @@ svg.defs { position: absolute; width: 0; height: 0; }
 .ag-result summary, .ag-rest summary { cursor: pointer; color: var(--link, var(--accent)); width: fit-content; }
 .ag-result p { white-space: pre-line; margin: 6px 0 4px; padding: 8px 12px; background: var(--surface);
   border: 1px solid var(--line); border-radius: 8px; max-height: 24em; overflow: auto; }
+
+/* who spoke under each agenda item (meeting page), and the agenda items a person or party spoke under */
+.ag-speakers { margin: 4px 0 0; line-height: 1.9; }
+.ag-speakers > .muted { margin-right: 6px; }
+.ag-speaker { display: inline-flex; align-items: center; gap: 4px; margin: 0 10px 0 0; color: var(--text); white-space: nowrap; }
+.ag-speaker .swatch { width: 10px; height: 10px; border-radius: 3px; }
+.ag-more { display: inline; }
+.ag-more summary { display: inline; cursor: pointer; color: var(--link, var(--accent)); }
+.ag-target > .ag-line { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 6px; }
+.agenda-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.chip-btn { font: inherit; font-size: 0.85rem; padding: 3px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: transparent; color: var(--text); cursor: pointer; }
+.chip-btn.on { border-color: var(--accent); color: var(--accent); }
+.agenda-cat h3 { font-size: 1rem; margin: 18px 0 6px; }
+.agenda-rows { list-style: none; margin: 0; padding: 0; }
+.agenda-rows li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; gap: 10px; align-items: baseline;
+  padding: 7px 0; border-bottom: 1px solid var(--line); }
+.agenda-rows .ag-date { color: var(--muted); white-space: nowrap; }
+.agenda-rows .ag-num { white-space: nowrap; text-align: right; }
+.agenda-rows a.plain { color: inherit; }
+@media (max-width: 720px) {
+  .agenda-rows li { grid-template-columns: minmax(0, 1fr) auto; }
+  .agenda-rows .ag-date { grid-column: 1 / -1; }
+}
+.agenda-spoken { margin-top: 14px; }
