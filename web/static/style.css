@@ -502,3 +502,12 @@ svg.defs { position: absolute; width: 0; height: 0; }
 .ag-speeches { grid-column: 1 / -1; list-style: none; margin: 4px 0 6px; padding: 0 0 0 14px; border-left: 3px solid var(--line); }
 .ag-speeches .speech { padding: 12px 0; }
 .ag-more-speeches { padding: 8px 0; }
+/* Outcome tags of agenda items (outcome_tags macro): passed, rejected, sent on, procedure, postponed. */
+.rtag { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 0.78rem; line-height: 1.6;
+  font-weight: 600; white-space: nowrap; vertical-align: 0.08em; border: 1px solid; }
+.rtag-yes { color: #7ad69b; background: rgba(122, 214, 155, 0.12); border-color: rgba(122, 214, 155, 0.35); }
+.rtag-no { color: #ff8a8a; background: rgba(255, 138, 138, 0.12); border-color: rgba(255, 138, 138, 0.35); }
+.rtag-next { color: #8fb8ff; background: rgba(143, 184, 255, 0.12); border-color: rgba(143, 184, 255, 0.35); }
+.rtag-wait { color: #f2c46d; background: rgba(242, 196, 109, 0.12); border-color: rgba(242, 196, 109, 0.35); }
+.rtag-note { color: var(--muted); background: transparent; border-color: var(--line); font-weight: 500; }
+.agenda-brief .rtag { font-size: 0.72rem; margin-left: 4px; }

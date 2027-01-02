@@ -306,6 +306,51 @@ def ring_segments(parts: list[dict]) -> list[dict]:
 ROUTINE_AGENDA = ("กระทู้ถาม", "ข้อหารือ", "รับรอง", "เรื่องที่ประธานจะแจ้ง", "เรื่องอื่น")
 
 
+# Outcome tags read from the clerk's result note (agenda_items.result): (pattern, label, tone, unless). Every rule that
+# matches adds its tag, unless a label named in `unless` is already there. Tones: yes (passed/approved), no (rejected),
+# next (sent on to a committee or the cabinet), note (procedure), wait (postponed). The notes' wording is fairly regular,
+# but this reads free text: the full note stays one click away under "ผลการพิจารณา".
+_LEAD = r"(?:มติ|ที่ประชุม)\s*:?\s*(?:ที่ประชุม)?\s*(?:มีมติ|ได้มีมติ)?\s*"
+RESULT_RULES = [(re.compile(p, re.M), label, tone, unless) for p, label, tone, unless in [
+    (r"วาระที่สาม[^\n]{0,3}\n?[^\n]{0,40}?(?<!ไม่)เห็นชอบ", "ผ่านวาระสาม", "yes", ()),
+    (r"วาระที่สาม[^\n]{0,3}\n?[^\n]{0,40}?ไม่เห็นชอบ", "ไม่ผ่านวาระสาม", "no", ()),
+    (r"เห็นชอบด้วยกับการแก้ไขเพิ่มเติมของวุฒิสภา|เห็นชอบ[^\n]{0,120}ที่วุฒิสภาแก้ไข", "เห็นชอบตามที่วุฒิสภาแก้ไข", "yes", ()),
+    (_LEAD + r"รับหลัก?การ", "รับหลักการ", "yes", ()),
+    (_LEAD + r"ไม่รับหลัก?การ", "ไม่รับหลักการ", "no", ()),
+    (_LEAD + r"(?:เห็นชอบ|อนุมัติ)\s*(?:กับ|ด้วยกับ)?\s*(?:ร่าง|พระราชกำหนด|ความตกลง|พิธีสาร|กรอบ|สนธิสัญญา|อนุสัญญา)",
+     "เห็นชอบ", "yes", ("ผ่านวาระสาม", "เห็นชอบตามที่วุฒิสภาแก้ไข")),
+    (r"ได้รับเลือก|" + _LEAD + r"เห็นชอบให้\s*(?:นาย|นาง)", "เห็นชอบบุคคล", "yes", ()),
+    (r"^\W*[๐-๙\d]*\.?\s*ไว้วางใจ\s", "ไว้วางใจ", "yes", ()),
+    (r"^\W*[๐-๙\d]*\.?\s*ไม่ไว้วางใจ\s", "ไม่ไว้วางใจ", "no", ()),
+    (_LEAD + r"ไม่(?:เห็นชอบ|อนุมัติ)", "ไม่เห็นชอบ", "no", ("ไม่ผ่านวาระสาม",)),
+    (_LEAD + r"ไม่อนุญาต", "ไม่อนุญาต", "no", ()),
+    (_LEAD + r"อนุญาต", "อนุญาต", "yes", ()),
+    (r"ตั้ง(?:คณะ)?กรรมาธิการวิสามัญ", "ตั้ง กมธ. วิสามัญ", "next", ("รับหลักการ",)),
+    (r"ส่ง[^\n]{0,40}คณะกรรมาธิการ", "ส่ง กมธ.", "next", ("ตั้ง กมธ. วิสามัญ",)),
+    (r"ส่ง[^\n]{0,80}คณะรัฐมนตรี", "ส่ง ครม.", "next", ()),
+    (r"แทนตำแหน่งที่ว่าง", "ตั้งแทนตำแหน่งที่ว่าง", "note", ()),
+    (r"รับรองรายงานการประชุม", "รับรองรายงาน", "note", ()),
+    (_LEAD + r"(?:รับ)?ทราบ", "รับทราบ", "note", ()),
+    (r"ขยายเวลา", "ขยายเวลา กมธ.", "note", ()),
+    (r"ให้ถอน", "ถอนออก", "note", ()),
+    (r"\A\W*พิจารณารวมกับ", "พิจารณารวมกับเรื่องอื่น", "note", ()),
+    (r"เลื่อนการตอบ", "เลื่อนตอบ", "wait", ()),
+    (r"ขอเลื่อนการ", "เลื่อนออกไป", "wait", ("เลื่อนตอบ",)),
+]]
+
+
+@app.template_filter("result_tags")
+def result_tags(result: str | None) -> list[dict]:
+    """The outcome tags of an agenda item's result note: [{label, tone}], in RESULT_RULES order."""
+    tags: list[dict] = []
+    for pattern, label, tone, unless in RESULT_RULES if result else ():
+        if pattern.search(result) and not any(t["label"] in unless for t in tags):
+            tags.append({"label": label, "tone": tone})
+    if any(t["tone"] in ("yes", "no") for t in tags):  # decided here: "taken with another item" adds nothing
+        tags = [t for t in tags if t["label"] != "พิจารณารวมกับเรื่องอื่น"]
+    return tags
+
+
 def short_agenda_title(title: str) -> str:
     """Shorter bill names for lists: 'ร่างพระราชบัญญัติแรงงานทางทะเล (ฉบับที่ ..) พ.ศ. ....' -> 'ร่าง พ.ร.บ.แรงงานทางทะเล'."""
     t = title.replace("ร่างพระราชบัญญัติประกอบรัฐธรรมนูญ", "ร่าง พ.ร.ป.").replace("ร่างพระราชบัญญัติ", "ร่าง พ.ร.บ.")
@@ -332,7 +377,7 @@ def spoken_agenda(conn: sqlite3.Connection, where: str, args: tuple, with_people
     if not has_table(conn, "speech_agenda_items"):
         return []
     rows = conn.execute(
-        f"""SELECT ai.id, ai.title, ai.category, m.meeting_date AS date, COUNT(*) AS speeches, SUM(s.word_count) AS words
+        f"""SELECT ai.id, ai.title, ai.category, ai.result, m.meeting_date AS date, COUNT(*) AS speeches, SUM(s.word_count) AS words
             FROM speech_agenda_items sai JOIN speeches s ON s.id = sai.speech_id
             JOIN agenda_items ai ON ai.id = sai.agenda_item_id JOIN meetings m ON m.id = s.meeting_id
             WHERE {where} GROUP BY ai.id ORDER BY m.meeting_date DESC, ai.ordinal""", args).fetchall()
@@ -352,7 +397,7 @@ def spoken_agenda(conn: sqlite3.Connection, where: str, args: tuple, with_people
         if dup in seen:
             seen[dup]["ids"].append(r["id"])
             continue
-        it = {k: r[k] for k in ("id", "title", "date", "speeches", "words")}
+        it = {k: r[k] for k in ("id", "title", "date", "speeches", "words", "result")}
         it["ids"] = [r["id"]]
         seen[dup] = it
         it["short"] = short_agenda_title(r["title"])
