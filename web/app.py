@@ -7,6 +7,7 @@ Run:  .venv/bin/python web/app.py   then open http://127.0.0.1:5000
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import math
 import os
@@ -28,6 +29,26 @@ CLOUD_TERM_RE = re.compile(r"^[ก-๏A-Za-z][ก-๏A-Za-z0-9 .]*$")
 app = Flask(__name__)
 app.json.ensure_ascii = False  # Thai text as UTF-8, not \uXXXX (halves JSON size)
 app.json.compact = True
+_static_versions: dict[str, tuple[float, str]] = {}
+
+
+@app.url_defaults
+def static_version(endpoint: str, values: dict) -> None:
+    """Add ?v=<content hash> to every static file URL, so browsers fetch a file again when it changes instead of
+    pairing new pages with a cached old script (which broke the tabs after PR 9). The static site serves the same
+    files; the query string is ignored there."""
+    if endpoint != "static" or "filename" not in values:
+        return
+    path = Path(app.static_folder) / values["filename"]
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return
+    cached = _static_versions.get(values["filename"])
+    if not cached or cached[0] != mtime:
+        cached = (mtime, hashlib.md5(path.read_bytes()).hexdigest()[:8])
+        _static_versions[values["filename"]] = cached
+    values["v"] = cached[1]
 MP_CLOUD_MODES = ("distinctive", "tfidf", "frequent")
 PARTY_CLOUD_MODES = ("distinctive", "distinctive-speech", "frequent")
 MEETING_CLOUD_MODES = ("distinctive", "frequent")
