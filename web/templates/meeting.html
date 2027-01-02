@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import pct %}
+{% from "_macros.html" import pct, outcome_tags %}
 {% macro agenda_item(it) %}
 <li class="ag-item{% if not it.reached %} ag-skipped{% endif %}" id="ag-{{ it.id }}">
   <div class="ag-line">
     {% if it.bullet and it.bullet != '-' %}<span class="ag-bullet">{{ it.bullet }}</span>{% endif %}
-    <span class="ag-title">{{ it.title }}</span>
+    <span class="ag-title">{{ it.title }}</span>{{ outcome_tags(it.result) }}
     {% if it.time %}<span class="ag-time muted small">{{ it.time }} น.</span>{% endif %}
   </div>
   {% if it.speakers %}

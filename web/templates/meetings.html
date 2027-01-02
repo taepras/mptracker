@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}การประชุม — MP Tracker{% endblock %}
-{% from "_macros.html" import pct %}
+{% from "_macros.html" import pct, outcome_tags %}
 {% block content %}
 <section class="hero">
   <h1>การประชุม</h1>
@@ -98,7 +98,7 @@
         <div class="person-sub muted small">{{ m.title }}{% if m.session %} ครั้งที่ {{ m.session }}{% endif %}</div>
         {% if m.agenda and m.agenda.main %}
         <ul class="agenda-brief small" aria-label="เรื่องหลักที่พิจารณา (จากระเบียบวาระ)">
-          {% for it in m.agenda.main[:3] %}<li title="{{ it.title }}">{{ it.short }}</li>{% endfor %}
+          {% for it in m.agenda.main[:3] %}<li title="{{ it.title }}">{{ it.short }}{{ outcome_tags(it.result) }}</li>{% endfor %}
           {% if m.agenda.main|length > 3 %}<li class="muted more">และอีก {{ m.agenda.main|length - 3 }} เรื่อง</li>{% endif %}
         </ul>
         {% endif %}

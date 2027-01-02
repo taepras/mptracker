@@ -13,6 +13,9 @@
 
 {# The agenda items someone (or a party) spoke under, grouped by kind, with a row of filter buttons; see app.spoken_agenda.
    The buttons are wired up by static/agenda-list.js. #}
+{# Coloured outcome tags read from the clerk's result note of an agenda item (app.result_tags). #}
+{% macro outcome_tags(result) %}{% for t in result|result_tags %}<span class="rtag rtag-{{ t.tone }}" title="ผลการพิจารณา ตามบันทึกของสำนักงานเลขาธิการสภาฯ">{{ t.label }}</span>{% endfor %}{% endmacro %}
+
 {% macro agenda_spoken(groups, party=False) %}
 {% set total = groups|sum(attribute='rows', start=[])|length %}
 <div class="agenda-spoken" data-agenda-spoken>
@@ -28,7 +31,7 @@
       <li>
         <a class="ag-date small" href="{{ url_for('meeting', date=it.date) }}#ag-{{ it.id }}">{{ it.date|thaidate }}</a>
         <div class="ag-body">
-          <a href="{{ url_for('meeting', date=it.date) }}#ag-{{ it.id }}" title="{{ it.title }}">{{ it.short }}</a>
+          <a href="{{ url_for('meeting', date=it.date) }}#ag-{{ it.id }}" title="{{ it.title }}">{{ it.short }}</a>{{ outcome_tags(it.result) }}
           {% if party and it.people %}
           <div class="muted small">{% for p in it.people[:4] %}<a class="plain" href="{{ url_for('mp', pid=p.id) }}">{{ p.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if it.people|length > 4 %} และอีก {{ it.people|length - 4 }} คน{% endif %}</div>
           {% endif %}
