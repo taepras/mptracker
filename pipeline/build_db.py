@@ -525,6 +525,47 @@ def refresh_aggregates(db: sqlite3.Connection) -> None:
                   GROUP BY s.meeting_id, st.term_id""")
 
 
+def import_agendas(db: sqlite3.Connection, folder: Path) -> tuple[int, int]:
+    """Load the official agendas (data/agendas/*.json from scrape_agendas.py) and link each meeting to its agenda:
+    same kind of sitting (House or joint), the meeting's date among the agenda's dates; when a date has more
+    than one agenda (one re-issued or called off), the one whose ครั้งที่ matches, then the one that got furthest.
+    Returns (agendas, meetings linked)."""
+    db.execute("DELETE FROM agenda_items")
+    db.execute("DELETE FROM agendas")
+    files = sorted(folder.glob("*.json")) if folder.exists() else []
+    if not files:
+        print(f"No agendas in {folder} — run pipeline/scrape_agendas.py to add the official agendas.")
+        return 0, 0
+    for f in files:
+        a = json.loads(f.read_text(encoding="utf-8"))
+        if not a.get("dates") or not a.get("items"):
+            continue
+        aid = db.execute(
+            """INSERT INTO agendas (kind, site_key, url, title, first_date, last_date, session_number, fetched_at)
+               VALUES (?,?,?,?,?,?,?,?)""",
+            (a["kind"], a["key"], a["url"], (a.get("headings") or [None, None])[1], min(a["dates"]), max(a["dates"]),
+             a.get("session_number"), a.get("fetched_at"))).lastrowid
+        ids: dict[int, int] = {}
+        for i, it in enumerate(a["items"]):
+            ids[it["id"]] = db.execute(
+                """INSERT INTO agenda_items (agenda_id, parent_id, ordinal, level, bullet, title, taken_up, time, extra, result)
+                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (aid, ids.get(it["parent"]), i, it["level"], it["bullet"], it["title"], int(it["taken_up"]),
+                 it["time"], it["extra"], it["result"])).lastrowid
+    linked = 0
+    for mid, date, title, session in db.execute("SELECT id, meeting_date, title, session_number FROM meetings").fetchall():
+        kind = "joint" if "ร่วมกันของรัฐสภา" in (title or "") else "house"
+        best = db.execute(
+            """SELECT a.id FROM agendas a WHERE a.kind = ? AND ? BETWEEN a.first_date AND a.last_date
+               ORDER BY a.session_number IS ? DESC,
+                        (SELECT COUNT(*) FROM agenda_items i WHERE i.agenda_id = a.id AND i.taken_up) DESC
+               LIMIT 1""", (kind, date, session)).fetchone()
+        if best:
+            db.execute("UPDATE agendas SET meeting_id = ? WHERE id = ?", (mid, best[0]))
+            linked += 1
+    return len(files), linked
+
+
 def apply_party_colors(db: sqlite3.Connection) -> None:
     path = HERE / "party_colors.json"
     if not path.exists():
@@ -544,7 +585,7 @@ def main() -> None:
     ap.add_argument("--rebuild", action="store_true", help="re-import all meetings even if unchanged")
     args = ap.parse_args()
 
-    files = sorted(args.data.glob("*/*.json"))
+    files = sorted(f for f in args.data.glob("*/*.json") if f.parent.name.isdigit())  # data/<phase>/
     if not files:
         sys.exit(f"No meeting JSON files under {args.data}")
 
@@ -596,6 +637,10 @@ def main() -> None:
         if filled:
             print(f"Party filled in from self-introductions for {filled} more people.")
         refresh_aggregates(db)
+        n_agendas, n_linked = import_agendas(db, args.data / "agendas")
+        if n_agendas:
+            n_meetings = db.execute("SELECT COUNT(*) FROM meetings").fetchone()[0]
+            print(f"Agendas: {n_agendas} official agendas, {n_linked} of {n_meetings} meetings linked to one.")
         # shown on the site as "data last updated": only bumped when meetings were (re)imported, so a weekly
         # run that finds nothing new keeps the old time; set once on databases that predate this
         if done or not db.execute("SELECT 1 FROM meta WHERE key = 'data_updated_at'").fetchone():

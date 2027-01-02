@@ -1,5 +1,28 @@
 {% extends "base.html" %}
 {% from "_macros.html" import pct %}
+{% macro agenda_item(it) %}
+<li class="ag-item{% if not it.reached %} ag-skipped{% endif %}">
+  <div class="ag-line">
+    {% if it.bullet and it.bullet != '-' %}<span class="ag-bullet">{{ it.bullet }}</span>{% endif %}
+    <span class="ag-title">{{ it.title }}</span>
+    {% if it.time %}<span class="ag-time muted small">{{ it.time }} น.</span>{% endif %}
+  </div>
+  {% if it.result %}
+  <details class="ag-result small"><summary>ผลการพิจารณา</summary><p>{{ it.result }}</p></details>
+  {% endif %}
+  {{ agenda_children(it) }}
+</li>
+{% endmacro %}
+{% macro agenda_children(it) %}
+{% set done = it.children|selectattr('reached')|list %}
+{% set rest = it.children|rejectattr('reached')|list %}
+{% if done %}<ol class="ag-children">{% for c in done %}{{ agenda_item(c) }}{% endfor %}</ol>{% endif %}
+{% if rest %}
+<details class="ag-rest small"><summary>{% if done %}อีก {% endif %}{{ rest|length }} เรื่องที่ไม่ได้พิจารณาในการประชุมนี้</summary>
+  <ol class="ag-children">{% for c in rest %}{{ agenda_item(c) }}{% endfor %}</ol>
+</details>
+{% endif %}
+{% endmacro %}
 {% block title %}การประชุม {{ m.label }} — MP Tracker{% endblock %}
 {% block content %}
 <div class="split">
@@ -9,6 +32,16 @@
 <section class="profile">
   <h1>{{ m.label }}</h1>
   <div class="person-sub muted">{{ m.title }}{% if m.session %} ครั้งที่ {{ m.session }}{% endif %}{% if m.episode %} · {{ m.episode }}{% endif %}</div>
+  {% if m.agenda and m.agenda.main %}
+  <div class="agenda-main">
+    <div class="muted small">เรื่องหลักที่พิจารณา</div>
+    <ul>
+      {% for it in m.agenda.main[:5] %}<li title="{{ it.title }}">{{ it.short }}</li>{% endfor %}
+      {% if m.agenda.main|length > 5 %}<li class="muted">และอีก {{ m.agenda.main|length - 5 }} เรื่อง</li>{% endif %}
+    </ul>
+    <button type="button" class="link-btn small" data-show-tab="agenda">ดูระเบียบวาระทั้งหมด</button>
+  </div>
+  {% endif %}
   <nav class="day-nav small">
     {% if prev %}<a href="{{ url_for('meeting', date=prev.date) }}">← {{ prev.date|thaidate }}</a>{% else %}<span></span>{% endif %}
     <a href="{{ m.video }}" target="_blank" rel="noopener">▶ ดูวิดีโอการประชุม</a>
@@ -85,6 +118,8 @@
 
 <div class="split-list">
 <dl class="stats">
+  {% if m.duration %}<div><dt>ความยาวการประชุม</dt><dd>{% set mins = (m.duration / 60)|round|int %}{% if mins >= 60 %}{{ mins // 60 }} <span class="sub">ชม.</span> {% endif %}{{ mins % 60 }} <span class="sub">นาที</span></dd>
+    <dd class="sub">{% if m.days > 1 %}รวม {{ m.days }} วัน{% else %}{{ m.start }} – {{ m.end }} น.{% endif %}</dd></div>{% endif %}
   <div><dt>จำนวนคำ</dt><dd>{{ m.words|num }}</dd><dd class="sub">ไม่รวมประธานในที่ประชุม</dd></div>
   <div><dt>ผู้อภิปราย</dt><dd>{{ m.people }} <span class="sub">คน</span></dd><dd class="sub">ไม่รวมประธานในที่ประชุม</dd></div>
   <div><dt>จำนวนครั้งที่พูด</dt><dd>{{ m.speeches|num }}</dd><dd class="sub">ไม่รวมประธานในที่ประชุม</dd></div>
@@ -94,8 +129,25 @@
   <div class="seg" role="group" id="list-tabs" aria-label="มุมมองรายการ">
     <button type="button" data-tab="speeches" aria-pressed="true" class="on">คำอภิปราย</button>
     <button type="button" data-tab="speakers" aria-pressed="false">ผู้อภิปราย</button>
+    <button type="button" data-tab="agenda" aria-pressed="false">ระเบียบวาระ</button>
   </div>
 </div>
+
+<section class="agenda-section" id="agenda" hidden>
+  {% if m.agenda %}
+  <div class="card-head">
+    <h2>ระเบียบวาระการประชุม</h2>
+    <a class="small" href="{{ m.agenda.url }}" target="_blank" rel="noopener">ต้นฉบับจากสำนักงานเลขาธิการสภาฯ ↗</a>
+  </div>
+  <p class="muted small">{{ m.agenda.title }}{% if m.agenda.days > 1 %} · ประชุม {{ m.agenda.days }} วัน{% endif %}
+    · เรื่องที่ได้พิจารณาแสดงเป็นตัวเข้ม พร้อมเวลาที่เริ่มพิจารณา · กด “ผลการพิจารณา” เพื่ออ่านบันทึกของเจ้าหน้าที่</p>
+  <ol class="agenda-tree">
+    {% for it in m.agenda["items"] %}{{ agenda_item(it) }}{% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">ยังไม่มีระเบียบวาระทางการของการประชุมนี้</p>
+  {% endif %}
+</section>
 
 <section class="speakers-section" id="speakers" hidden>
   <p class="muted small">เรียงตามจำนวนคำที่พูดในวันนี้ (ไม่รวมประธานในที่ประชุม) · คำเด่น = คำที่คนนี้พูดมากในวันนี้แต่การประชุมวันอื่นไม่ค่อยพูด</p>
@@ -154,7 +206,12 @@
     listTabs.forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     speechesEl.hidden = tab !== 'speeches';
     speakersEl.hidden = tab !== 'speakers';
+    document.getElementById('agenda').hidden = tab !== 'agenda';
   }
+  document.querySelectorAll('[data-show-tab]').forEach(b => b.addEventListener('click', () => {
+    showTab(b.dataset.showTab);
+    document.getElementById('list-tabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
   listTabs.forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
   speakersEl.addEventListener('click', e => {
     const b = e.target.closest('[data-filter]');

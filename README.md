@@ -29,6 +29,7 @@ asrs.parliament.go.th API ──pipeline/scrape_transcripts.py──▶ data/<ph
 |---|---|---|
 | Scrape | `pipeline/scrape_transcripts.py` | `data/<phase>/<meeting_id>_<date>.json` + readable `.txt` |
 | Roster of MPs (occasionally) | `pipeline/scrape_members.py` | `data/members.json` |
+| Official agendas | `pipeline/scrape_agendas.py` | `data/agendas/<house or joint>_<id>.json` |
 | Mine phrases (occasionally) | `pipeline/mine_phrases.py` | `pipeline/lexicon/phrases_mined.txt` |
 | Build DB | `pipeline/build_db.py` (schema in `pipeline/schema.sql`, tokenizer in `pipeline/thai_tokenizer.py`) | `mptracker.db` |
 | Browse locally | `web/app.py` | http://127.0.0.1:5000 |
@@ -41,7 +42,7 @@ asrs.parliament.go.th API ──pipeline/scrape_transcripts.py──▶ data/<ph
 
 ```
 pipeline/            data pipeline: scrape -> database -> static site
-  scrape_transcripts.py   scrape_members.py   build_db.py   mine_phrases.py   export_site.py   publish_db.sh
+  scrape_transcripts.py   scrape_members.py   scrape_agendas.py   build_db.py   mine_phrases.py   export_site.py   publish_db.sh
   thai_tokenizer.py   names.py          (shared modules)
   schema.sql   party_colors.json        (database definition and party colours)
   lexicon/                              (phrase, abbreviation and place-name lists for the tokenizer)
@@ -72,6 +73,9 @@ python3 -m venv .venv
 
 # 1b. Official roster of MPs (party, constituency) from hris.parliament.go.th — fills gaps the transcripts leave
 .venv/bin/python pipeline/scrape_members.py
+
+# 1c. Official agendas (ระเบียบวาระ) and what each sitting did with them, from the House Secretariat's PIS system
+.venv/bin/python pipeline/scrape_agendas.py
 
 # 2. Build / update the database (incremental: only new or re-scraped meetings are imported)
 .venv/bin/python pipeline/build_db.py
@@ -120,6 +124,7 @@ Main tables (full schema with comments in [`pipeline/schema.sql`](pipeline/schem
 | `meetings`, `clips`, `segments` | Raw data as published: meeting → ~5-min video clip → transcript segment |
 | `persons`, `person_aliases` | One row per person; every raw spelling of their name is an alias |
 | `members` | Official roster of the House (hris.parliament.go.th): party, province, district for every sitting MP, linked to `persons` |
+| `agendas`, `agenda_items` | Official agenda of each sitting (pis.parliament.go.th), its items, which were taken up and the clerk's result notes; linked to `meetings` |
 | `parties` | Party names, English names and colours (from `pipeline/party_colors.json`) |
 | `speeches`, `speech_segments` | Continuous turns by one speaker, built from segments |
 | `terms`, `speech_terms` | Thai-tokenized word counts per speech; `terms.is_stopword` is editable |
