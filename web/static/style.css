@@ -486,13 +486,19 @@ svg.defs { position: absolute; width: 0; height: 0; }
 .chip-btn.on { border-color: var(--accent); color: var(--accent); }
 .agenda-cat h3 { font-size: 1rem; margin: 18px 0 6px; }
 .agenda-rows { list-style: none; margin: 0; padding: 0; }
-.agenda-rows li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; gap: 10px; align-items: baseline;
+.agenda-rows > li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; gap: 10px; align-items: baseline;
   padding: 7px 0; border-bottom: 1px solid var(--line); }
 .agenda-rows .ag-date { color: var(--muted); white-space: nowrap; }
 .agenda-rows .ag-num { white-space: nowrap; text-align: right; }
 .agenda-rows a.plain { color: inherit; }
 @media (max-width: 720px) {
-  .agenda-rows li { grid-template-columns: minmax(0, 1fr) auto; }
+  .agenda-rows > li { grid-template-columns: minmax(0, 1fr) auto; }
   .agenda-rows .ag-date { grid-column: 1 / -1; }
 }
 .agenda-spoken { margin-top: 14px; }
+.ag-toggle { display: block; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; }
+.ag-toggle::after { content: " ▾"; }
+.ag-toggle[aria-expanded="true"]::after { content: " ▴"; }
+.ag-speeches { grid-column: 1 / -1; list-style: none; margin: 4px 0 6px; padding: 0 0 0 14px; border-left: 3px solid var(--line); }
+.ag-speeches .speech { padding: 12px 0; }
+.ag-more-speeches { padding: 8px 0; }
