@@ -107,7 +107,7 @@ After that:
 - **Code change:** `git push` → site redeploys (~1 min).
 - **New data:** scrape → `pipeline/build_db.py` → `pipeline/publish_db.sh`.
 - **Weekly, automatically:** `.github/workflows/weekly-update.yml` runs every Saturday 04:17 Bangkok time. It downloads
-  the database and the `data/` archive (`data.tar.gz`) from the `data` release, scrapes the last 21 days, rebuilds,
+  the database and the `data/` archive (`data.tar.gz`) from the `data` release, scrapes the last 14 days, rebuilds,
   uploads both back and redeploys the site. Run it by hand from the Actions tab. After scraping locally, upload your
   `data/` too (`tar -czf data.tar.gz data && gh release upload data data.tar.gz --clobber`) so the two stay in step.
 

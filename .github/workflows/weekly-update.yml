@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       since:
-        description: "Scrape meetings from this date (YYYY-MM-DD). Empty = last 21 days."
+        description: "Scrape meetings from this date (YYYY-MM-DD). Empty = last 14 days."
         required: false
         default: ""
 
@@ -61,7 +61,7 @@ jobs:
         run: |
           SINCE="${{ github.event.inputs.since }}"
           if [ -z "$SINCE" ]; then
-            if [ -d data ]; then SINCE=$(date -u -d '21 days ago' +%F); else SINCE=2026-03-15; fi
+            if [ -d data ]; then SINCE=$(date -u -d '14 days ago' +%F); else SINCE=2026-03-15; fi
           fi
           echo "Scraping meetings since $SINCE"
           python pipeline/scrape_transcripts.py --since "$SINCE"
